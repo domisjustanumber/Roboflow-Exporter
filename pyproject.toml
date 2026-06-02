@@ -1,0 +1,18 @@
+[project]
+name = "rf-detr-exporter"
+version = "0.1.0"
+description = "Export RF-DETR models (Nano-Large) to ONNX at benchmark resolutions"
+requires-python = ">=3.11"
+dependencies = [
+    "rfdetr",
+    "onnx",
+    "onnxruntime",
+    "numpy",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
