@@ -2,16 +2,16 @@
 name = "roboflow-exporter"
 version = "0.1.0"
 description = "Export RF-DETR models (Nano-Large) to ONNX at benchmark resolutions"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = [
-    "rfdetr",
-    "onnx",
-    "onnxruntime",
-    "numpy",
+    "rfdetr==1.11.2",
+    "onnx==1.23.2",
+    "onnxruntime==1.30.0",
+    "numpy==2.5.3",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest==9.1.1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

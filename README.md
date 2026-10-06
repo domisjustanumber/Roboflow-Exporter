@@ -8,7 +8,7 @@ Export RF-DETR detection models (Nano through Large) to ONNX format, matching th
 uv sync
 ```
 
-Requires Python >= 3.11. The dependencies are declared in `pyproject.toml` (uses `rfdetr`, `onnx`, and `onnxruntime` directly to avoid the deprecated `onnxsim` package which requires `cmake` to build).
+Requires Python >= 3.14. The dependencies are declared in `pyproject.toml` (uses `rfdetr`, `onnx`, and `onnxruntime` directly to avoid the deprecated `onnxsim` package which requires `cmake` to build).
 
 ## Usage
 
