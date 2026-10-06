@@ -1,5 +1,5 @@
 [project]
-name = "rf-detr-exporter"
+name = "roboflow-exporter"
 version = "0.1.0"
 description = "Export RF-DETR models (Nano-Large) to ONNX at benchmark resolutions"
 requires-python = ">=3.11"

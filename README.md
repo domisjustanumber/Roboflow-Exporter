@@ -1,4 +1,4 @@
-# RF-DETR ONNX Exporter
+# Roboflow Exporter
 
 Export RF-DETR detection models (Nano through Large) to ONNX format, matching the benchmark input resolutions from the [rf-detr](https://github.com/roboflow/rf-detr) repo.
 

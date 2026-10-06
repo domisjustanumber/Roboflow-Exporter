@@ -1,5 +1,5 @@
 def main():
-    print("Hello from rf-detr-exporter!")
+    print("Hello from roboflow-exporter!")
 
 
 if __name__ == "__main__":
