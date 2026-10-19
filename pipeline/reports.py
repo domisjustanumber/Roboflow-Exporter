@@ -17,8 +17,8 @@ from model_reports import (
     rewrite_model_report_html,
     write_model_overview,
 )
-from report_core import sha256_file
-from rf_detr.identity import RfdetrModelIdentity, onnx_model_id, source_model_id
+from report_core import read_json, sha256_file
+from rf_detr.identity import RfdetrModelIdentity, checkpoint_provenance, onnx_model_id, source_model_id
 from rf_detr.model_report import build_onnx_model_report, build_source_model_report
 from skellybench import (
     benchmark_report_paths,
@@ -72,6 +72,10 @@ def write_accuracy_benchmark_report(
         generated_at=run.get("finished_at") or run.get("started_at"),
     )
     paths = benchmark_report_paths(output_root, artifact, run_id)
+    if paths[0].exists() or paths[1].exists():
+        raise FileExistsError(
+            f"benchmark report already exists for run_id {run_id!r}: {paths[0]}"
+        )
     write_benchmark_report(paths, report)
     return AccuracyBenchmarkReport(
         report=report,
@@ -151,6 +155,7 @@ def ensure_source_model_report(
         runtime="rfdetr",
         precision="fp32",
         batch_size=batch_size,
+        source_md5=checkpoint_provenance(identity)["md5"],
     )
 
     def factory() -> dict[str, Any]:
@@ -190,11 +195,54 @@ def write_run_artifacts(
     return summary_json, index_json
 
 
+def restore_benchmark_reports(exports_root: str | Path) -> int:
+    """Recreate missing benchmark JSON/HTML files from model-report snapshots."""
+    root = Path(exports_root)
+    if not root.is_dir():
+        return 0
+    restored = 0
+    for report_path in sorted(root.rglob("*.model.report.json")):
+        payload = read_json(report_path)
+        if not isinstance(payload, dict):
+            continue
+        scoring = payload.get("scoring") or {}
+        performance = scoring.get("performance") or {}
+        for entry in performance.get("benchmarks") or []:
+            if not isinstance(entry, dict):
+                continue
+            snapshot = entry.get("snapshot")
+            if not isinstance(snapshot, dict):
+                continue
+            run = snapshot.get("run") or {}
+            run_id = str(entry.get("run_id") or run.get("run_id") or "")
+            model = snapshot.get("model") or {}
+            artifact_name = str((model.get("artifact") or {}).get("filename") or "")
+            if not run_id or not artifact_name:
+                continue
+            filename = entry.get("filename")
+            if isinstance(filename, str) and filename:
+                json_path = report_path.parent / Path(filename).name
+                if json_path.suffix != ".json":
+                    json_path = json_path.with_suffix(".json")
+                paths = (json_path, json_path.with_suffix(".html"))
+            else:
+                paths = benchmark_report_paths(report_path.parent, artifact_name, run_id)
+            if paths[0].exists():
+                continue
+            try:
+                write_benchmark_report(paths, snapshot)
+            except Exception:
+                continue
+            restored += 1
+    return restored
+
+
 def rebuild_reports(exports_root: str | Path) -> dict[str, int]:
     """Re-render every report HTML and rebuild indexes without remeasuring."""
     root = Path(exports_root)
     counts = {
         "model_reports": rewrite_model_report_html(root),
+        "benchmark_reports_restored": restore_benchmark_reports(root),
         "benchmark_reports": rewrite_benchmark_report_html(root),
         "summaries": rewrite_summary_html(root),
     }
@@ -223,6 +271,7 @@ __all__ = [
     "ensure_source_model_report",
     "model_report_path_for",
     "rebuild_reports",
+    "restore_benchmark_reports",
     "write_accuracy_benchmark_report",
     "write_run_artifacts",
 ]

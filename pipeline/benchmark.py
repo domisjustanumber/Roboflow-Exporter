@@ -30,7 +30,7 @@ from skellybench import (
     write_benchmark_report,
 )
 
-from .metadata import benchmark_model_metadata, model_report_link
+from .metadata import benchmark_model_metadata, ep_report_metadata, model_report_link
 from .run_context import finish_run_context, hardware_environment_ids
 
 
@@ -77,25 +77,28 @@ def load_benchmark_batches(
 
 
 def _device_runner(ort: Any, bundle: SessionBundle, batches: Sequence[np.ndarray]) -> Callable[[int], None]:
-    binding = bundle.session.io_binding()
-    device = bundle.binding_device
-    input_value = ort.OrtValue.ortvalue_from_numpy(batches[0], device, 0)
-    binding.bind_ortvalue_input(bundle.input_name, input_value)
     outputs = list(bundle.session.get_outputs())
     static_shapes = all(
         all(isinstance(dim, int) and dim > 0 for dim in output.shape) for output in outputs
     )
-    if static_shapes:
-        for output in outputs:
-            value = ort.OrtValue.ortvalue_from_shape_and_type(
-                list(output.shape), np.float32, device, 0
-            )
-            binding.bind_ortvalue_output(output.name, value)
-    else:
-        for output in outputs:
-            binding.bind_output(output.name, "cpu")
+    bindings: list[Any] = []
+    for batch in batches:
+        binding = bundle.session.io_binding()
+        input_value = ort.OrtValue.ortvalue_from_numpy(batch, bundle.binding_device, 0)
+        binding.bind_ortvalue_input(bundle.input_name, input_value)
+        if static_shapes:
+            for output in outputs:
+                value = ort.OrtValue.ortvalue_from_shape_and_type(
+                    list(output.shape), np.float32, bundle.binding_device, 0
+                )
+                binding.bind_ortvalue_output(output.name, value)
+        else:
+            for output in outputs:
+                binding.bind_output(output.name, "cpu")
+        bindings.append(binding)
 
-    def runner(_index: int) -> None:
+    def runner(index: int) -> None:
+        binding = bindings[index % len(bindings)]
         bundle.session.run_with_iobinding(binding)
         binding.synchronize_outputs()
 
@@ -139,6 +142,11 @@ def run_benchmark(
     )
     batch_rows = batch_size
     artifact_sha = str(model["artifact"]["sha256"])
+    report_paths = benchmark_report_paths(output_root, artifact, run_id)
+    if report_paths[0].exists() or report_paths[1].exists():
+        raise FileExistsError(
+            f"benchmark report already exists for run_id {run_id!r}: {report_paths[0]}"
+        )
     records: list[dict[str, Any]] = []
     unavailable: list[dict[str, Any]] = []
 
@@ -197,6 +205,7 @@ def run_benchmark(
                     provider=provider_key,
                     mode=mode,
                 )
+                ep_package, ep_plugin = ep_report_metadata(provider_key, bundle)
                 record = build_record(
                     timing,
                     provider=provider_key,
@@ -224,6 +233,8 @@ def run_benchmark(
                         "providers": bundle.providers,
                     },
                     provider_options=sanitize_provider_options(bundle.provider_options),
+                    ep_package=ep_package,
+                    ep_plugin=ep_plugin,
                     input_signature_id=model["input_signature_id"],
                 )
                 if provider_key in {"cuda", "tensorrt_rtx"} and (run.get("machine") or {}).get("gpus"):
@@ -257,7 +268,7 @@ def run_benchmark(
         model_report=model_report_paths,
         generated_at=run.get("finished_at") or run.get("started_at"),
     )
-    paths = benchmark_report_paths(output_root, artifact, run_id)
+    paths = report_paths
     write_benchmark_report(paths, report)
     return BenchmarkRun(report=report, path=paths[0], run_id=run_id)
 

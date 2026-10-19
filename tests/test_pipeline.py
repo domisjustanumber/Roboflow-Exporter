@@ -20,7 +20,9 @@ from model_reports import (
     write_model_report,
 )
 from pipeline.accuracy import run_accuracy
+from pipeline.metadata import snapshot_entry
 from pipeline.reports import ensure_onnx_model_report, rebuild_reports
+from pipeline.run_context import make_run_context
 from report_core import sha256_file
 from rf_detr.identity import identity_for
 from skellybench import (
@@ -202,6 +204,77 @@ def test_accuracy_run_marks_cuda_session_failure_unavailable(
     assert result.performance is None
 
 
+def test_scoring_failure_fallback_has_report_safe_predictions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset, image_ids, _annotation = _dataset(tmp_path)
+    monkeypatch.setattr(
+        accuracy_module,
+        "accuracy_device",
+        lambda: {
+            "type": "cpu",
+            "index": 0,
+            "torch_device": "cpu",
+            "ort_provider": "CPUExecutionProvider",
+            "matches_internal": True,
+            "selection": "test",
+            "internal_benchmark": {
+                "tool": "test",
+                "device": "cpu",
+                "provider": "CPUExecutionProvider",
+                "selection": "test",
+            },
+        },
+    )
+    monkeypatch.setattr(accuracy_module, "create_session", lambda *_a, **_k: _fake_session_bundle())
+    monkeypatch.setattr(
+        accuracy_module,
+        "run_raw",
+        lambda *_a, **_k: {
+            "dets": np.array([[[0.2, 0.2, 0.2, 0.2]]], dtype=np.float32),
+            "labels": np.array([[[-9.0, 9.0, -9.0]]], dtype=np.float32),
+        },
+    )
+    monkeypatch.setattr(
+        accuracy_module,
+        "score_accuracy",
+        lambda *_a, **_k: (_ for _ in ()).throw(RuntimeError("scoring failed")),
+    )
+    artifact = tmp_path / "rfdetr-nano_b1_fp32.onnx"
+    artifact.write_bytes(b"onnx")
+    result = run_accuracy(
+        identity_for("nano"),
+        artifact,
+        source_model=_fake_source_model(),
+        batch_size=1,
+        dataset=dataset,
+        image_id_by_name=image_ids,
+        prediction_dir=tmp_path / "predictions",
+        artifact_sha256=SHA,
+        run={"run_id": "r", "machine": {}, "software": {}},
+    )
+    assert result.accuracy["status"] == "unavailable"
+    assert all("path" not in pass_entry["predictions"] for pass_entry in result.accuracy["passes"])
+
+
+def test_make_run_context_strips_absolute_paths() -> None:
+    ctx = make_run_context(
+        SimpleNamespace(benchmark_run_id=None),
+        argv=["export_all.py", "--exports-root", "C:/Users/Dom/exports"],
+    )
+    assert "C:/Users" not in " ".join(ctx["command"]["argv"])
+    assert ctx["command"]["display"] == "export_all.py --exports-root exports"
+
+
+def test_ep_report_metadata_uses_only_library_basename() -> None:
+    from pipeline.metadata import ep_report_metadata
+
+    bundle = SimpleNamespace(registration_name="cuda_ep", library_path="C:/plugins/cuda.dll")
+    package, plugin = ep_report_metadata("cuda", bundle)
+    assert package == {"name": "onnxruntime-ep-cuda13"}
+    assert plugin == {"registration_name": "cuda_ep", "library": "cuda.dll"}
+
+
 def test_model_report_generation_skips_then_forces(tmp_path: Path) -> None:
     artifact = tmp_path / "rfdetr-nano_b1_fp32.onnx"
     artifact.write_bytes(b"onnx")
@@ -328,50 +401,16 @@ def test_model_report_identity_gate_detects_artifact_change() -> None:
     assert identity.artifact_sha256 == SHA
 
 
-def _benchmark_payload(artifact: Path) -> dict[str, Any]:
-    return build_benchmark_report(
-        run={
-            "run_id": "run-1",
-            "machine": {"id": "m", "hardware_id": "h"},
-            "software": {"python": "3.14.0"},
-            "runner": {"user": "Dom"},
-        },
-        model={
-            "id": "rfdetr-nano",
-            "task": "object-detection",
-            "format": "onnx",
-            "precision": "fp32",
-            "artifact": {"filename": artifact.name, "sha256": SHA},
-            "input_signature": {"batch_size": 1, "shapes": [[1, 3, 384, 384]]},
-            "input_signature_id": "sha256:" + "b" * 64,
-        },
-        performance={
-            "scenario": THROUGHPUT_SCENARIO,
-            "protocol": BenchmarkProtocol().payload(signature_id="b" * 64),
-            "records": [
-                build_record(
-                    {"images_per_second": 10.0, "ms_per_image": 100.0},
-                    provider="cpu",
-                    provider_label="CPU",
-                    ep_name="CPUExecutionProvider",
-                    mode="host",
-                    scenario=THROUGHPUT_SCENARIO,
-                    timing_scope="session",
-                    hardware_id="h",
-                    environment_id="e",
-                    artifact_sha256=SHA,
-                    protocol_id="p",
-                )
-            ],
-            "unavailable": [],
-        },
-        generated_at="2026-10-19T12:00:00+00:00",
-    )
-
-
-def test_benchmark_runs_do_not_modify_model_reports(tmp_path: Path) -> None:
+def test_rebuild_reports_restores_missing_benchmark_from_snapshot(tmp_path: Path) -> None:
     artifact = tmp_path / "rfdetr-nano_b1_fp32.onnx"
     artifact.write_bytes(b"onnx")
+    benchmark = _benchmark_payload(artifact)
+    bench_paths = benchmark_report_paths(tmp_path, artifact, "run-1")
+    write_benchmark_report(bench_paths, benchmark)
+    entry = snapshot_entry(benchmark, report_path=bench_paths[0], run_id="run-1")
+    bench_paths[0].unlink()
+    bench_paths[1].unlink()
+
     paths = model_report_paths(artifact)
     payload = build_model_report(
         report_id="rfdetr-nano_b1_fp32",
@@ -385,20 +424,15 @@ def test_benchmark_runs_do_not_modify_model_reports(tmp_path: Path) -> None:
         },
         provenance={"origin": "onnx_model"},
         environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        performance={"benchmarks": [entry]},
         generated_at="2026-10-19T12:00:00+00:00",
     )
     write_model_report(paths, payload)
-    before = sha256_file(paths.json_path)
-    before_html = sha256_file(paths.html_path)
 
-    first = benchmark_report_paths(tmp_path, artifact, "run-a")
-    second = benchmark_report_paths(tmp_path, artifact, "run-b")
-    assert first != second
-    write_benchmark_report(first, _benchmark_payload(artifact))
-    write_benchmark_report(second, _benchmark_payload(artifact))
-
-    assert sha256_file(paths.json_path) == before
-    assert sha256_file(paths.html_path) == before_html
+    counts = rebuild_reports(tmp_path)
+    assert counts["benchmark_reports_restored"] == 1
+    assert bench_paths[0].is_file()
+    assert bench_paths[1].is_file()
 
 
 def _benchmark_payload(artifact: Path) -> dict[str, Any]:

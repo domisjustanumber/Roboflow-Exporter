@@ -3,9 +3,9 @@
 
 The pipeline needs exactly three things from the dataset: the image files, the instances JSON and
 the annotations' ``file_name -> image_id`` mapping. It never asks ``rfdetr`` to build a dataset
-object, because both ``RFDETR.predict()`` and ``CocoEvaluator`` work from plain paths. A
-hardlinking "native dataset layout" adapter is therefore deliberately **not** implemented: it would
-add a second, untested on-disk contract for no consumer.
+object, because the accuracy and throughput passes consume plain paths. A hardlinking "native
+dataset layout" adapter is therefore deliberately **not** implemented: it would add a second,
+untested on-disk contract for no consumer.
 
 Root resolution precedence is CLI ``--coco-root`` > ``RF_EXPORTER_DATA_ROOT`` > the sibling
 ``../_datasets/coco_data/coco_val2017`` checkout shared with the other exporter repos.

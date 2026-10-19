@@ -482,6 +482,35 @@ def test_score_predictions_with_annotation_recomputes_and_compares(tmp_path: Pat
     assert scored["comparisons"][0]["deltas"]["delta_ap"] == pytest.approx(0.0)
 
 
+def test_score_accuracy_restricts_evaluation_to_requested_images(tmp_path: Path) -> None:
+    annotation = tmp_path / "two_images.json"
+    annotation.write_text(
+        json.dumps(
+            {
+                "images": [
+                    {"id": 1, "file_name": "a.jpg", "width": 100, "height": 100},
+                    {"id": 2, "file_name": "b.jpg", "width": 100, "height": 100},
+                ],
+                "annotations": [
+                    {"id": 1, "image_id": 1, "category_id": 1, "bbox": [10, 10, 20, 20], "area": 400, "iscrowd": 0},
+                    {"id": 2, "image_id": 2, "category_id": 1, "bbox": [10, 10, 20, 20], "area": 400, "iscrowd": 0},
+                ],
+                "categories": [{"id": 1, "name": "thing"}],
+            }
+        ),
+        encoding="utf-8",
+    )
+    scored = score_accuracy(
+        _accuracy(with_predictions=True),
+        annotation_path=annotation,
+        image_ids=[1],
+    )
+    assert scored["status"] == "measured"
+    assert scored["evaluation"]["images_evaluated"] == 1
+    assert scored["passes"][0]["metrics"]["values"]["ap"] == pytest.approx(1.0)
+
+
+
 def test_score_predictions_from_external_store_strips_local_path(tmp_path: Path) -> None:
     annotation = _annotation(tmp_path)
     records = [{"image_id": 1, "category_id": 1, "bbox": [10, 10, 20, 20], "score": 0.9}]

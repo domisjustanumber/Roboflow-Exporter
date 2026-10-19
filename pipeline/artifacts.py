@@ -42,10 +42,12 @@ def raw_export_path(build_root: str | Path, identity: RfdetrModelIdentity, batch
 
 
 def _validate_artifact(path: Path, batch_size: int, *, precision: str) -> None:
-    if probe_initializer(path, "rfdetr_prep_scale"):
-        raise RuntimeError(
-            f"{path} contains legacy in-graph preprocessing; published fp32 must be the raw export"
-        )
+    for initializer in ("rfdetr_prep_scale", "rfdetr_prep_bias"):
+        if probe_initializer(path, initializer):
+            raise RuntimeError(
+                f"{path} contains legacy in-graph preprocessing ({initializer}); "
+                "published artifacts must use the raw export contract"
+            )
     assert_fixed_batch(path, batch_size)
     names = output_names(path)
     if names != ["dets", "labels"]:

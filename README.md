@@ -85,8 +85,6 @@ over the same images, with the same preprocessing and evaluation settings. The d
 `CUDAExecutionProvider`. CPU is used only when the source benchmark uses CPU; if CUDA is required
 but unavailable, the model report records `accuracy.status = "unavailable"` with a reason.
 
-The `export_all.py` `RFDETR.predict()` source baseline and its ONNX validation both target `cuda:0`.
-
 Start with a smoke run:
 
 ```bash
@@ -159,10 +157,8 @@ report.
 | `--benchmark-max-pass-seconds` | `30.0` | Hard cap for a timed pass |
 | `--benchmark-cpu-threads` | `0` | ORT intra/inter-op threads (0 = default) |
 | `--benchmark-ep-plugin` | none | `NAME=PATH` EP ABI plugin DLL; repeatable |
-| `--benchmark-force` | off | Legacy compatibility flag; new benchmark runs are always new run ids |
 | `--benchmark-only` | off | Benchmark existing artifacts; no export, accuracy, or model-report changes |
-| `--render-reports` | off | Rebuild model/benchmark/summary HTML and indexes from JSON |
-| `--dry-run` | off | Print the matrix and exit — no weights, no directories, no reports |
+| `--render-reports` | off | Restore missing benchmark files from snapshots, re-render HTML, and rebuild indexes |
 
 Invalid input (`--batch 0`, an unknown `--sizes` token, an invalid run id) fails through
 `parser.error` with exit code 2 *before* anything is downloaded or written.
@@ -176,10 +172,12 @@ because the accuracy requirement changes. `--force` regenerates it.
 
 Benchmark reports are immutable per `run_id`; each invocation creates a new run. Benchmark-only runs
 never modify model reports. The model report embeds a full snapshot of the benchmark reports that
-existed when it was created, excluding raw predictions. Deleting benchmark files does not make the
-model report unreadable, and `--render-reports` rebuilds the index from those snapshots when needed.
-
-## Benchmarking execution providers
+existed when it was created, excluding raw predictions. Deleting benchmark files Reusing an
+explicit `--benchmark-run-id` that already has report files is rejected rather than overwriting the
+previous run. Benchmark-only runs never modify model reports. The model report embeds a full
+snapshot of the benchmark reports that existed when it was created, excluding raw predictions.
+Deleting benchmark files does not make the model report unreadable; `--render-reports` restores
+missing benchmark JSON/HTML from those snapshots and rebuilds the index
 
 Accuracy is an apples-to-apples Python-vs-ONNX comparison on the source library's internal
 benchmark device. Throughput measurement is separate and writes throughput-only benchmark reports.
@@ -471,17 +469,14 @@ but the numbers above are the bar to beat.
   at ΔAP ≈ −0.10 *and* ~25% slower than fp32 on CPU, and removed — see
   [Why int8 was dropped](#why-int8-was-dropped).
 * **Batch 3 evaluates 4,998 of 5,000 images** (drop-last). Python and ONNX drop the identical two
-  images; the evaluation block records the count.
+  images; scoring is restricted to the evaluated image IDs and the evaluation block records the count.
 * Detection-only. Segmentation and keypoint variants (`masks`/`keypoints` outputs) are rejected by
   graph inspection rather than silently mis-described.
-* Sidecars are out of scope for the new report pipeline. The legacy sidecar module remains only for
-  migration and compatibility tests.
-* Legacy `*.onnx.report.json` files are not read by the runtime. Run
+* Sidecars and the old monolithic `rfdetr_*` pipeline have been removed. Legacy
+  `*.onnx.report.json` files are not read by the runtime. Run
   `python scripts/migrate_reports.py exports` to convert them; the migration marks old CPU accuracy
-  as `unavailable` because it is not comparable to the CUDA apples-to-apples run, and preserves the
-  old payload under `legacy`.
-
-## Tests
+  as `unavailable` because it is not comparable to the CUDA apples-to-apples run, preserves the old
+  payload under `legacy`, and creates the matching source-checkpoint model reports.
 
 ```bash
 uv run pytest
@@ -505,10 +500,11 @@ uv run python scripts/migrate_reports.py exports
 uv run python scripts/migrate_reports.py exports --prune-legacy
 ```
 
-The migration writes `<artifact>.model.report.json/.html`, converts old benchmark records into
+The migration writes `<artifact>.model.report.json/.html`, creates
+`exports/models/<size>_b<N>_source.model.report.json/.html`, converts old benchmark records into
 `benchmark_report` files where possible, preserves the old payload under `legacy`, and rebuilds the
-model overview and benchmark index. It never deletes a legacy file unless the new model report
-passes validation.
+model overview and benchmark index. It never deletes a legacy file unless both the new ONNX and
+source model reports pass validation.
 
 ## Module map
 
@@ -526,6 +522,5 @@ passes validation.
 | `scripts/migrate_reports.py` | Non-destructive legacy report migration |
 | `scripts/install_cuda_ep.py` | Build/install the standalone CUDA EP ABI wheel |
 
-The `rfdetr_*` modules other than `rfdetr_coco_dataset.py` are legacy implementations retained for
-migration/compatibility tests; the runtime path is the package layout above. `main.py` is an
-untouched hello-world stub.
+`main.py` is an untouched hello-world stub. The runtime path is the package layout above; there is
+no legacy report or validation pipeline.

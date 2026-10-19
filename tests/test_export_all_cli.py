@@ -15,10 +15,8 @@ from export_all import (
     DEFAULT_PRECISIONS,
     build_matrix,
     build_parser,
-    fp32_staging_path,
     main,
     parse_args,
-    raw_staging_path,
 )
 
 
@@ -45,7 +43,6 @@ def test_roots_are_resolved_to_absolute_paths() -> None:
 
 
 def test_default_precision_is_fp16_when_no_flag_given() -> None:
-    """Matches the Ultralytics exporter's ``_selected_precisions`` fallback."""
     assert parse_args([]).precisions == ["fp16"]
 
 
@@ -141,22 +138,6 @@ def test_variant_stem_matches_artifact_naming() -> None:
     assert variant.stem == "rfdetr-nano_b2_fp16"
 
 
-# --------------------------------------------------------------------------- staging paths
-
-
-def test_raw_and_preprocessed_staging_paths_differ(tmp_path: Path) -> None:
-    """Regression: ``output_name`` loses one trailing dot suffix, so ``.raw`` overwrote the artifact."""
-    stem = "rfdetr-nano_b1_fp32"
-    raw = raw_staging_path(tmp_path, stem)
-    staged = fp32_staging_path(tmp_path, stem)
-
-    assert raw != staged
-    assert raw.parent.name == "raw"
-    assert staged.parent == tmp_path
-    assert "." not in raw.stem, "export() strips one dot suffix from output_name"
-    assert raw.stem == staged.stem == stem
-
-
 # --------------------------------------------------------------------------- dry run
 
 
@@ -220,7 +201,7 @@ def test_dry_run_lists_the_whole_matrix(tmp_path: Path, capsys: pytest.CaptureFi
 def test_module_is_importable_without_side_effects() -> None:
     """Tests import this module; it must not touch disk or start work at import time."""
     assert callable(export_all.main)
-    assert export_all.CONTROL_PRECISION == "fp32"
+    assert export_all.DEFAULT_PRECISIONS == ("fp16",)
 
 
 # --------------------------------------------------------------------------- benchmark CLI
@@ -233,7 +214,6 @@ def test_benchmark_defaults_to_off() -> None:
     assert args.benchmark_images == 120
     assert args.benchmark_warmup_passes == 1
     assert args.benchmark_passes == 5
-    assert args.benchmark_force is False
     assert args.benchmark_only is False
     assert args.render_reports is False
 

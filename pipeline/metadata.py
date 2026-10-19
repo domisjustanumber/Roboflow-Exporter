@@ -5,9 +5,24 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from onnx_runtime.providers import provider_spec
 from report_core import describe_file
 from rf_detr.identity import RfdetrModelIdentity
 from skellybench.protocol import input_signature_id
+
+
+def ep_report_metadata(provider_key: str, bundle: Any) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Return sanitized EP package and plugin metadata for a session bundle."""
+    spec = provider_spec(provider_key)
+    package = {"name": spec.plugin_package} if spec.plugin_package else None
+    plugin: dict[str, Any] = {}
+    registration = getattr(bundle, "registration_name", None)
+    library = getattr(bundle, "library_path", None)
+    if registration:
+        plugin["registration_name"] = str(registration)
+    if library:
+        plugin["library"] = Path(str(library)).name
+    return package, plugin or None
 
 
 def benchmark_model_metadata(
@@ -73,4 +88,4 @@ def model_report_link(
     return link
 
 
-__all__ = ["benchmark_model_metadata", "model_report_link", "snapshot_entry"]
+__all__ = ["benchmark_model_metadata", "ep_report_metadata", "model_report_link", "snapshot_entry"]

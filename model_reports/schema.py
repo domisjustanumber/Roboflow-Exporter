@@ -63,6 +63,7 @@ class ModelReportIdentity:
     batch_size: int | None = None
     artifact_sha256: str | None = None
     source_fp32_sha256: str | None = None
+    source_md5: str | None = None
 
 
 def _error(path: str, message: str) -> ModelReportValidationError:

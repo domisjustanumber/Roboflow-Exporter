@@ -21,6 +21,19 @@ def make_run_id(args: Any) -> str:
     return f"{utc_stamp()}-{uuid.uuid4().hex[:8]}"
 
 
+def _sanitize_command_arg(value: str) -> str:
+    """Replace absolute path values with their basename for report output."""
+    left, separator, right = value.partition("=")
+    if separator and left and Path(right).is_absolute():
+        return f"{left}={Path(right).name}"
+    path = Path(value)
+    return path.name if path.is_absolute() else value
+
+
+def _sanitize_command(argv: Sequence[str]) -> list[str]:
+    return [_sanitize_command_arg(str(argument)) for argument in argv]
+
+
 def make_run_context(
     args: Any,
     *,
@@ -31,7 +44,7 @@ def make_run_context(
     machine = detect_machine()
     runner = runner_identity(machine_id=machine["id"])
     software = detect_software()
-    command_argv = list(argv if argv is not None else sys.argv[1:])
+    command_argv = _sanitize_command(argv if argv is not None else sys.argv[1:])
     command = {
         "argv": command_argv,
         "display": shlex.join(command_argv),

@@ -11,6 +11,7 @@ from .reports import (
     ensure_onnx_model_report,
     ensure_source_model_report,
     rebuild_reports,
+    restore_benchmark_reports,
     write_accuracy_benchmark_report,
     write_run_artifacts,
 )
@@ -31,6 +32,7 @@ __all__ = [
     "make_run_context",
     "make_run_id",
     "rebuild_reports",
+    "restore_benchmark_reports",
     "run_accuracy",
     "run_benchmark",
     "write_accuracy_benchmark_report",

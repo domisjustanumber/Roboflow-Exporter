@@ -27,9 +27,11 @@ from skellybench import (
     BenchmarkProtocol,
     comparison_key,
     input_signature_id,
+    sanitize_prediction_store,
     score_accuracy,
 )
 
+from .metadata import ep_report_metadata
 from .run_context import hardware_environment_ids
 
 
@@ -161,6 +163,7 @@ def run_accuracy(
     stem = Path(artifact_path).stem
     python_path = prediction_root / f"{stem}.python.coco.jsonl"
     onnx_path = prediction_root / f"{stem}.onnx.coco.jsonl"
+    evaluated_image_ids: list[int] = []
     python_count = onnx_count = 0
     python_pre = python_inf = python_post = 0.0
     onnx_pre = onnx_inf = onnx_post = 0.0
@@ -174,6 +177,7 @@ def run_accuracy(
                 batch_paths = paths[start : start + batch_size]
                 images = [load_image(path) for path in batch_paths]
                 image_ids = [int(image_id_by_name[path.name]) for path in batch_paths]
+                evaluated_image_ids.extend(image_ids)
                 original_sizes = [(image.width, image.height) for image in images]
 
                 started = time.perf_counter()
@@ -242,6 +246,7 @@ def run_accuracy(
         provider=provider_key,
         mode="host",
     )
+    ep_package, ep_plugin = ep_report_metadata(provider_key, session_bundle)
     performance_record = build_record(
         onnx_timing,
         provider=provider_key,
@@ -264,6 +269,8 @@ def run_accuracy(
             "create_ms": round(session_bundle.create_ms, 3),
             "providers": session_bundle.providers,
         },
+        ep_package=ep_package,
+        ep_plugin=ep_plugin,
         provider_options=sanitize_provider_options(session_bundle.provider_options),
         input_signature_id=input_signature_id(signature),
     )
@@ -321,20 +328,31 @@ def run_accuracy(
         scored = score_accuracy(
             accuracy,
             annotation_path=dataset.annotation_file,
-            base_dir=prediction_root,
+            image_ids=evaluated_image_ids,
         )
     except Exception as exc:
+        safe_passes = []
+        for pass_entry in accuracy.get("passes") or []:
+            safe_entry = dict(pass_entry)
+            if "predictions" in safe_entry:
+                sanitized = sanitize_prediction_store(safe_entry["predictions"])
+                if sanitized is None:
+                    safe_entry.pop("predictions", None)
+                else:
+                    safe_entry["predictions"] = sanitized
+            safe_passes.append(safe_entry)
         return AccuracyRun(
             accuracy={
                 **accuracy,
                 "status": "unavailable",
                 "reason": f"accuracy scoring failed: {type(exc).__name__}: {exc}",
                 "scoring": "unavailable",
+                "passes": safe_passes,
                 "comparisons": [],
             },
             performance=performance,
             prediction_files=(python_path, onnx_path),
-            images_evaluated=usable,
+            images_evaluated=len(evaluated_image_ids) or usable,
             timings={"python": python_timing, "onnx": onnx_timing},
         )
 

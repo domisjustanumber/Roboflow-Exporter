@@ -59,6 +59,10 @@ def _identity_reason(
         and artifact.get("source_fp32_sha256") != identity.source_fp32_sha256
     ):
         return "source fp32 sha256 differs"
+    if identity.source_md5 is not None:
+        source = (payload.get("provenance") or {}).get("source") or {}
+        if source.get("md5") != identity.source_md5:
+            return "source checkpoint md5 differs"
     return None
 
 

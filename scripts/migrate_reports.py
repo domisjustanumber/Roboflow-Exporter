@@ -29,14 +29,15 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from model_reports import (
+    ModelReportIdentity,
     build_model_report,
     check_model_report,
     model_report_paths,
     write_model_report,
 )
 from report_core import collect_environment, describe_file
-from rf_detr.identity import identity_for
-from rf_detr.model_report import DEFAULT_TRACKED_PACKAGES, rfdetr_provenance
+from rf_detr.identity import checkpoint_provenance, identity_for, source_model_id
+from rf_detr.model_report import DEFAULT_TRACKED_PACKAGES, build_source_model_report, rfdetr_provenance
 from skellybench import (
     THROUGHPUT_SCENARIO,
     BenchmarkProtocol,
@@ -47,7 +48,6 @@ from skellybench import (
     write_benchmark_report,
 )
 
-_LEGACY_RE = re.compile(r"\.onnx\.report\.json$")
 _NEW_SUFFIXES = (
     ".model.report.json",
     ".benchmark-",
@@ -127,7 +127,7 @@ def _report_model(
         }
     else:
         artifact_block = {
-            "filename": str(artifact.get("onnx_path") or artifact_path.name).split("/")[-1],
+            "filename": Path(str(artifact.get("onnx_path") or artifact_path.name)).name,
         }
         if artifact.get("artifact_sha256"):
             artifact_block["sha256"] = artifact["artifact_sha256"]
@@ -287,10 +287,23 @@ def _legacy_benchmark_report(
     )
 
 
+def _exports_root_for(report_file: Path) -> Path:
+    """Find the exports root for a report in the RF-DETR family directory."""
+    parent = report_file.parent
+    if (
+        parent.name == "rfdetr"
+        and parent.parent.name == "object_detectors"
+        and parent.parent.parent.name == "detectors"
+    ):
+        return parent.parent.parent.parent
+    return parent
+
+
 def migrate_legacy_report(
     report_file: Path,
     *,
     force: bool = False,
+    exports_root: str | Path | None = None,
 ) -> tuple[bool, bool, list[Path]]:
     """Migrate one legacy report; return ``(written, skipped, new_paths)``."""
     payload = json.loads(report_file.read_text(encoding="utf-8"))
@@ -318,6 +331,19 @@ def migrate_legacy_report(
             "legacy CPU validation migrated; rerun the apples-to-apples CUDA accuracy pass to "
             "produce comparable metrics"
         ),
+        "device": {
+            "type": "cpu",
+            "torch_device": "cpu",
+            "ort_provider": "CPUExecutionProvider",
+            "matches_internal": False,
+            "selection": "legacy_migration",
+            "internal_benchmark": {
+                "tool": "legacy",
+                "device": "cpu",
+                "provider": "CPUExecutionProvider",
+                "selection": "legacy",
+            },
+        },
         "scoring": "unavailable",
         "passes": [],
     }
@@ -363,7 +389,36 @@ def migrate_legacy_report(
     report_payload["legacy"] = legacy
     result = write_model_report(paths, report_payload, force=force)
     new_paths.extend([paths.json_path, paths.html_path])
-    return result.written, result.skipped, new_paths
+
+    source_root = Path(exports_root) if exports_root is not None else _exports_root_for(report_file)
+    source_paths = model_report_paths(
+        source_root / "models" / identity.source_report_base(batch_size)
+    )
+    source_payload = build_source_model_report(
+        identity,
+        batch_size=batch_size,
+        accuracy=accuracy,
+        command={"display": "migrated legacy report"},
+        config={"scenario": "none"},
+        environment=legacy.get("environment") or collect_environment(DEFAULT_TRACKED_PACKAGES),
+        generated_at=legacy.get("generated_at") or datetime.now(UTC).isoformat(),
+    )
+    source_identity = ModelReportIdentity(
+        report_id=source_model_id(identity, batch_size),
+        model_id=identity.model_id,
+        runtime="rfdetr",
+        precision="fp32",
+        batch_size=batch_size,
+        source_md5=checkpoint_provenance(identity)["md5"],
+    )
+    source_result = write_model_report(
+        source_paths,
+        source_payload,
+        force=force,
+        identity=source_identity,
+    )
+    new_paths.extend([source_paths.json_path, source_paths.html_path])
+    return result.written or source_result.written, result.skipped and source_result.skipped, new_paths
 
 
 def _legacy_files(root: Path) -> list[Path]:
@@ -397,7 +452,9 @@ def main(argv: list[str] | None = None) -> int:
     written = skipped = 0
     for report_file in legacy:
         try:
-            did_write, did_skip, new_paths = migrate_legacy_report(report_file, force=args.force)
+            did_write, did_skip, new_paths = migrate_legacy_report(
+                report_file, force=args.force, exports_root=root
+            )
         except Exception as exc:
             print(f"error: {report_file}: {type(exc).__name__}: {exc}", file=sys.stderr)
             continue
@@ -405,10 +462,20 @@ def main(argv: list[str] | None = None) -> int:
         skipped += int(did_skip)
         if args.prune_legacy:
             model_json = next(
-                (path for path in new_paths if path.name.endswith(".model.report.json")),
+                (path for path in new_paths if path.name.endswith(".model.report.json")
+                 and not path.name.endswith("_source.model.report.json")),
                 None,
             )
-            if model_json is not None and check_model_report(model_report_paths(model_json)).complete:
+            source_json = next(
+                (path for path in new_paths if path.name.endswith("_source.model.report.json")),
+                None,
+            )
+            if (
+                model_json is not None
+                and source_json is not None
+                and check_model_report(model_report_paths(model_json)).complete
+                and check_model_report(model_report_paths(source_json)).complete
+            ):
                 report_file.unlink(missing_ok=True)
                 report_file.with_suffix(".html").unlink(missing_ok=True)
     print(f"migrated: {written} written, {skipped} already complete")

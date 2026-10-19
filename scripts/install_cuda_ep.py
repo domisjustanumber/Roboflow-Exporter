@@ -5,8 +5,8 @@ PyPI (``onnxruntime-ep-cuda12``/``onnxruntime-ep-cuda13`` return 404), so
 ``uv add onnxruntime-ep-cuda13`` cannot work yet. This script downloads the release archive for
 this machine, wraps the provider library in a minimal wheel exposing the same
 ``onnxruntime_ep_cuda.get_library_path()``/``get_ep_name()`` API the official packages expose, and
-installs it with ``uv pip install``. :func:`rfdetr_benchmark._plugin_module` then finds the plugin
-on its own, so ``--benchmark-providers cuda`` needs no ``--benchmark-ep-plugin`` flag.
+installs it with ``uv pip install``. :func:`onnx_runtime.providers._plugin_module` then finds the
+plugin on its own, so ``--benchmark-providers cuda`` needs no ``--benchmark-ep-plugin`` flag.
 
 Usage::
 
