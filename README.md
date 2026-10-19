@@ -31,9 +31,13 @@ uv run pytest                # hermetic: no weights, no COCO, no network
 ```
 
 Requires Python >= 3.14. `rfdetr==1.11.2` pins the model code. Accuracy follows the device used by
-rf-detr's own benchmark (`CUDAExecutionProvider`, `cuda:0`); install the `benchmark` and
-`benchmark-cuda` groups or a CUDA-enabled ONNX Runtime when running accuracy. Throughput benchmarking
-can still measure every available provider.
+rf-detr's own benchmark (`CUDAExecutionProvider`, `cuda:0`). Throughput benchmarking can still
+measure every available provider.
+
+On Windows and Linux, `uv sync` installs CUDA-enabled PyTorch, torchvision, and ONNX Runtime wheels,
+so RF-DETR and ONNX validation can use CUDA when an NVIDIA GPU and compatible driver are present.
+macOS uses CPU wheels because CUDA is not supported there. Export tracing remains CPU-based; both
+accuracy-validation paths run on `cuda:0`.
 
 Scoring and benchmark images need COCO `val2017`. Resolution order:
 
@@ -50,9 +54,9 @@ Export the whole matrix, run the apples-to-apples accuracy pass for every artifa
 every requested execution provider:
 
 ```powershell
-uv sync --group benchmark --group benchmark-cuda
+uv sync --group benchmark
 
-uv run --group benchmark --group benchmark-cuda python export_all.py --sizes nano,small,medium,large `
+uv run --group benchmark python export_all.py --sizes nano,small,medium,large `
   --batch 1,2,3 --fp32 --fp16 --benchmark-providers all --benchmark-modes both
 ```
 
@@ -75,11 +79,13 @@ Outputs:
 | Benchmark index (`benchmark-overview-<UTC>.json/.html`) | Disk rescan of benchmark reports and snapshots |
 | Raw exports (`build/raw/<stem>.onnx`) | Byte-identical source for fp32 publication |
 
-Accuracy runs the Python source model and the ONNX artifact on the same device, over the same
-images, with the same preprocessing and evaluation settings. The device is selected from
+The paired accuracy pipeline runs the Python source model and the ONNX artifact on the same device,
+over the same images, with the same preprocessing and evaluation settings. The device is selected from
 `rfdetr.export.benchmark.main`: for `rfdetr==1.11.2` that is `cuda:0` with
 `CUDAExecutionProvider`. CPU is used only when the source benchmark uses CPU; if CUDA is required
 but unavailable, the model report records `accuracy.status = "unavailable"` with a reason.
+
+The `export_all.py` `RFDETR.predict()` source baseline and its ONNX validation both target `cuda:0`.
 
 Start with a smoke run:
 
@@ -96,15 +102,14 @@ uv run python export_all.py --sizes nano --batch 1 --fp32 --limit 200
 
 ### Benchmarking a single provider
 
-`--benchmark-providers` accepts a one-item list. Install the standalone CUDA plugin first with
-`uv run python scripts/install_cuda_ep.py` (see
-[Installing providers with uv](#installing-providers-with-uv)); then no DLL flag is needed, and
-`--inexact` keeps the locally installed wheel from being pruned by uv's sync.
+`--benchmark-providers` accepts a one-item list. The default CUDA-enabled ONNX Runtime provides
+`CUDAExecutionProvider` directly. The standalone CUDA plugin is an optional alternative for setups
+that keep the CPU ONNX Runtime wheel (see [Installing providers with uv](#installing-providers-with-uv)).
 
 **CUDA only, both timing modes, during a normal export:**
 
 ```powershell
-uv run --inexact python export_all.py --sizes nano --batch 1 --fp32 --fp16 `
+uv run python export_all.py --sizes nano --batch 1 --fp32 --fp16 `
   --benchmark-providers cuda --benchmark-modes both
 ```
 
@@ -112,16 +117,17 @@ uv run --inexact python export_all.py --sizes nano --batch 1 --fp32 --fp16 `
 no model-report changes):
 
 ```powershell
-uv run --inexact python export_all.py --benchmark-only --sizes nano --batch 1 --fp32 --fp16 `
+uv run python export_all.py --benchmark-only --sizes nano --batch 1 --fp32 --fp16 `
   --skip-validation --benchmark-providers cuda --benchmark-modes both
 ```
 
 For `openvino_gpu` or `tensorrt_rtx`, invoke uv with `--group benchmark`:
 `uv run --group benchmark python export_all.py ...`.
 
-If you keep the CPU `onnxruntime` wheel and load CUDA from the release DLL instead, add
+If you use the CPU `onnxruntime` wheel and load CUDA from the release DLL instead, add
 `--benchmark-ep-plugin cuda=C:\plugins\onnxruntime_providers_cuda.dll` to either command and run
-uv with `--group benchmark-cuda` so the CUDA 13 runtime DLLs are installed.
+uv with `--group benchmark-cuda` so the CUDA 13 runtime DLLs are installed. If that wheel was
+installed manually, pass `--inexact` so uv does not remove it.
 
 Swap `cuda` for `openvino_gpu`, `tensorrt_rtx` or `cpu` to target another single provider; `cpu`
 needs no plugin path. `--benchmark-modes host` records only the `session.run` path (the default is
@@ -240,28 +246,9 @@ uv run --group benchmark python export_all.py --benchmark-only --sizes nano --ba
   --benchmark-providers cuda --benchmark-ep-plugin cuda=C:\plugins\onnxruntime_providers_cuda.dll
 ```
 
-The plugin links against the CUDA 13 runtime, which is not part of the base `onnxruntime` wheel.
-Install the NVIDIA runtime wheels once from the `benchmark-cuda` group; the exporter adds their
-`nvidia/*/bin` directories to the process DLL search path (`os.add_dll_directory`) before loading
-any plugin, so no `PATH` edits or `ort.preload_dlls()` call is needed:
-
-```powershell
-uv sync --group benchmark-cuda
-```
-
-`benchmark-cuda` only adds the runtime DLLs; keep `--group benchmark` on the same `uv sync`/`uv run`
-command when you also want the OpenVINO and TensorRT RTX plugins.
-
-If the standalone plugin is not an option, fall back to `onnxruntime-gpu`, which bundles CUDA into
-the same distribution as the runtime and therefore replaces the CPU wheel:
-
-```powershell
-uv remove onnxruntime
-uv add onnxruntime-gpu==1.31.0
-```
-
-The GPU wheel still provides `CPUExecutionProvider`, so CPU benchmarks keep working. Accuracy
-still follows the source library's internal benchmark device (CUDA for `rfdetr==1.11.2`). It needs a CUDA 12.x/13.x driver, and on Windows cuDNN 9 on `PATH`.
+The default Windows/Linux environment installs `onnxruntime-gpu` and the CUDA runtime wheels, so the
+standalone plugin is optional. The GPU wheel also provides `CPUExecutionProvider`, keeping CPU
+throughput benchmarks available. CUDA inference requires a compatible NVIDIA driver.
 
 The plugins are registered at runtime with `onnxruntime.register_execution_provider_library`.
 OpenVINO and TensorRT RTX resolve their library paths from their packages; the OpenVINO EP must run

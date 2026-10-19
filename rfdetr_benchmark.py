@@ -1,8 +1,8 @@
 """Execution-provider benchmarks for the exported ONNX artifacts.
 
-The accuracy pipeline is CPU-only by design (:mod:`rfdetr_validation`). This module is the
-performance counterpart: it measures the same static-batch artifacts on whichever providers the
-machine exposes, without touching the validation path.
+The accuracy pipeline follows the RF-DETR source benchmark device (:mod:`rfdetr_validation`).
+This module is the performance counterpart: it measures the same static-batch artifacts on
+whichever providers the machine exposes, without touching the validation path.
 
 Providers:
 

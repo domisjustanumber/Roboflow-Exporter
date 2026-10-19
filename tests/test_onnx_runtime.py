@@ -120,7 +120,7 @@ class _FakeOrt:
         if providers is None:
             return _FakeSession(self._providers)
         if isinstance(providers, list) and providers and isinstance(providers[0], tuple):
-            return _FakeSession(["CPUExecutionProvider"])
+            return _FakeSession(self._providers or ["CPUExecutionProvider"])
         return _FakeSession([str(providers[0])] if isinstance(providers, list) else ["CPUExecutionProvider"])
 
 
@@ -284,6 +284,21 @@ def test_create_session_cpu_with_fake_runtime(tmp_path: Path) -> None:
     assert bundle.providers == ["CPUExecutionProvider"]
     assert bundle.input_name == "input"
     assert bundle.first_inference_ms is None
+
+
+def test_create_cuda_session_uses_string_device_id(tmp_path: Path) -> None:
+    fake = _FakeOrt(providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+    resolution = ProviderResolution(True, "available", None, None, "CUDAExecutionProvider")
+    bundle = create_session(
+        _write(tmp_path),
+        provider="cuda",
+        device_id=2,
+        resolution=resolution,
+        ort_module=fake,
+        run_first_inference=False,
+    )
+    assert bundle.providers[0] == "CUDAExecutionProvider"
+    assert bundle.provider_options["device_id"] == "2"
 
 
 def test_create_session_strict_rejects_provider_fallback(tmp_path: Path) -> None:

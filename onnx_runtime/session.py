@@ -100,7 +100,7 @@ def create_session(
         cache_root=cache_root,
     )
     if provider == "cuda":
-        options["device_id"] = device_id
+        options["device_id"] = str(device_id)
     session_options = _session_options(ort, provider=provider, cpu_threads=cpu_threads)
 
     started = time.perf_counter()

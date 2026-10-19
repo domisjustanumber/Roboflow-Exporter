@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import numpy as np
 import pytest
 
 import rfdetr_validation as validation
@@ -17,6 +20,7 @@ from rfdetr_validation import (
     ValidationContext,
     ValidationResult,
     assess_delta,
+    assert_model_device,
     baseline_cache_path,
     build_baseline_key,
     compare_metrics,
@@ -142,13 +146,13 @@ def test_count_val_images_only_counts_jpegs(tmp_path: Path) -> None:
 
 def test_baseline_cache_path_encodes_size_and_batch(tmp_path: Path) -> None:
     path = baseline_cache_path(tmp_path, "nano", 3)
-    assert path.name == "nano.fp32_cpu_coco_val2017_b3.report.json"
+    assert path.name == "nano.fp32_cuda0_coco_val2017_b3.report.json"
     assert path.parent == tmp_path.resolve()
 
 
 def test_baseline_key_records_every_constant_that_changes_metrics(tmp_path: Path) -> None:
     key = build_baseline_key(_context(tmp_path))
-    assert key["device"] == BASELINE_DEVICE == "cpu"
+    assert key["device"] == BASELINE_DEVICE == "cuda:0"
     assert key["decode_background"] is None
     assert key["num_select"] == 300
     assert key["threshold"] == validation.DEFAULT_THRESHOLD
@@ -156,6 +160,29 @@ def test_baseline_key_records_every_constant_that_changes_metrics(tmp_path: Path
     assert key["image_count"] == 10
     for field in ("weights_sha256", "rfdetr_version", "torch_version", "annotation_sha256", "resolution"):
         assert field in key
+
+
+def test_model_device_guard_accepts_cuda_zero_and_rejects_cpu() -> None:
+    class Parameter:
+        device = "cuda:0"
+
+    class InnerModel:
+        @staticmethod
+        def parameters() -> list[Parameter]:
+            return [Parameter()]
+
+    class ModelContext:
+        device = "cuda:0"
+        model = InnerModel()
+
+    class Model:
+        model = ModelContext()
+
+    assert_model_device(Model(), device=BASELINE_DEVICE, label="test model")
+
+    Model.model.device = "cpu"
+    with pytest.raises(RuntimeError, match="not cuda:0"):
+        assert_model_device(Model(), device=BASELINE_DEVICE, label="test model")
 
 
 def test_baseline_key_includes_the_image_limit(tmp_path: Path) -> None:
@@ -261,6 +288,73 @@ def test_get_onnx_static_batch_size_reads_the_graph(tmp_path: Path) -> None:
     onnx.save(model, str(path))
 
     assert get_onnx_static_batch_size(path) == 7
+
+
+def test_validate_onnx_artifact_uses_cuda_provider(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import torch
+
+    from onnx_runtime.providers import ProviderResolution
+
+    context = _context(tmp_path)
+    image_path = tmp_path / "image.jpg"
+    context = replace(context, paths=(image_path,), image_id_by_name={image_path.name: 1})
+    resolution = ProviderResolution(True, "available", None, None, "CUDAExecutionProvider")
+    session = SimpleNamespace(
+        get_outputs=lambda: [SimpleNamespace(name="dets"), SimpleNamespace(name="labels")],
+        run=lambda _outputs, _feeds: [
+            np.zeros((1, 1, 4), dtype=np.float32),
+            np.zeros((1, 1, 2), dtype=np.float32),
+        ],
+    )
+    evaluator = SimpleNamespace(update=lambda _chunk: None)
+    create_session_calls: list[dict[str, Any]] = []
+    unregister_calls: list[tuple[str, ProviderResolution]] = []
+
+    def fake_create_session(_artifact: Path, **kwargs: Any) -> Any:
+        create_session_calls.append(kwargs)
+        return SimpleNamespace(session=session, input_name="input")
+
+    import onnx_runtime.providers as providers
+    import onnx_runtime.session as session_module
+
+    monkeypatch.setattr(providers, "resolve_provider", lambda _provider: resolution)
+    monkeypatch.setattr(
+        providers,
+        "unregister_provider",
+        lambda provider, info: unregister_calls.append((provider, info)),
+    )
+    monkeypatch.setattr(session_module, "create_session", fake_create_session)
+    monkeypatch.setattr(validation, "_load_decoder", lambda: lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(
+        validation,
+        "infer_rfdetr_input_contract",
+        lambda *_args, **_kwargs: validation.RFDetrInputContract.FLOAT_RGB_NCHW_0_255,
+    )
+    monkeypatch.setattr(validation, "get_onnx_static_batch_size", lambda _artifact: 1)
+    monkeypatch.setattr(validation, "_new_evaluator", lambda *_args: evaluator)
+    monkeypatch.setattr(validation, "_finalise", lambda _evaluator: {"ap": 0.5})
+    monkeypatch.setattr(
+        validation,
+        "_validation_meta",
+        lambda _context, *, method, device, extra=None: {"device": device},
+    )
+    monkeypatch.setattr(validation, "iter_complete_batches", lambda _paths, _batch_size: [[image_path]])
+    monkeypatch.setattr(validation, "load_rgb_image", lambda _path: SimpleNamespace(width=20, height=10))
+    monkeypatch.setattr(
+        validation,
+        "_preprocess_batch",
+        lambda *_args: np.zeros((1, 3, 32, 32), dtype=np.float32),
+    )
+    monkeypatch.setattr(validation, "_decoded_to_torch", lambda _decoded, _torch: {})
+    monkeypatch.setattr(torch.cuda, "synchronize", lambda _device: None)
+
+    result = validation.validate_onnx_artifact(context, tmp_path / "artifact.onnx", coco_gt=object())
+
+    assert create_session_calls[0]["provider"] == "cuda"
+    assert create_session_calls[0]["device_id"] == 0
+    assert create_session_calls[0]["strict"] is True
+    assert result.meta["device"] == BASELINE_DEVICE
+    assert unregister_calls == [("cuda", resolution)]
 
 
 # --------------------------------------------------------------------------- pinned imports

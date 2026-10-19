@@ -5,8 +5,16 @@ description = "Export RF-DETR models (Nano-Large) to ONNX at benchmark resolutio
 requires-python = ">=3.14"
 dependencies = [
     "rfdetr==1.11.2",
+    "torch==2.14.1+cu130; sys_platform == 'win32' or sys_platform == 'linux'",
+    "torchvision==0.29.1+cu130; sys_platform == 'win32' or sys_platform == 'linux'",
     "onnx==1.23.2",
-    "onnxruntime==1.31.0",
+    "onnxruntime-gpu==1.31.0; sys_platform == 'win32' or sys_platform == 'linux'",
+    "onnxruntime==1.31.0; sys_platform == 'darwin'",
+    "nvidia-cublas>=13.0; sys_platform == 'win32' or sys_platform == 'linux'",
+    "nvidia-cuda-runtime>=13.0; sys_platform == 'win32' or sys_platform == 'linux'",
+    "nvidia-cudnn-cu13>=9.0; sys_platform == 'win32' or sys_platform == 'linux'",
+    "nvidia-cufft>=12.0; sys_platform == 'win32' or sys_platform == 'linux'",
+    "nvidia-curand>=10.0; sys_platform == 'win32' or sys_platform == 'linux'",
     "numpy==2.5.4",
     "onnxconverter-common==1.16.0",
     "pyyaml==6.0.3",
@@ -23,14 +31,22 @@ benchmark = [
     "onnxruntime-ep-nv-tensorrt-rtx-cu13==0.4.0",
 ]
 benchmark-cuda = [
-    # CUDA 13 runtime DLLs the standalone CUDA EP plugin links against. The exporter adds
-    # nvidia/*/bin to the DLL search path, so no PATH edits are needed.
+    # Keep this group for explicitly setting up the standalone CUDA EP plugin on demand.
     "nvidia-cublas>=13.0",
     "nvidia-cuda-runtime>=13.0",
     "nvidia-cudnn-cu13>=9.0",
     "nvidia-cufft>=12.0",
     "nvidia-curand>=10.0",
 ]
+
+[[tool.uv.index]]
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -3,7 +3,7 @@
 Two sweeps produce comparable numbers:
 
 ``validate_source_baseline``
-    Runs ``RFDETR.predict()`` on **CPU** over the split, chunked to exactly the artifact's static
+    Runs ``RFDETR.predict()`` on **CUDA 0** over the split, chunked to exactly the artifact's static
     batch so the baseline and the ONNX artifact see identical tensor shapes. Cached per
     ``(size, batch)`` because a full matrix would otherwise repeat it for every precision.
 
@@ -20,9 +20,8 @@ precision loss. Callers must check fp32 first -- see ``FP32_MAX_ABS_AP_DELTA`` /
 
 Deliberate choices:
 
-* ``device="cpu"`` is mandatory. ``rfdetr`` auto-selects CUDA when available, and importing
-  ``rfdetr`` also enables TF32 matmuls on Ampere+, which would make the "fp32 cpu" baseline
-  neither CPU nor IEEE fp32.
+* ``device="cuda:0"`` is explicit to match ``rfdetr.export.benchmark.main``. CUDA is required for
+  this baseline; it never silently falls back to CPU.
 * ``threshold`` defaults to ``0.001`` so ``COCOeval`` performs the ranking; the per-image
   ``max_dets=100`` cap inside ``COCOeval`` keeps the detections budget honest.
 * Images are decoded once per batch into a ``PIL.Image`` and shared by both paths, avoiding the
@@ -54,10 +53,10 @@ from rfdetr_onnx_preprocess import (
 from rfdetr_report import TimingSplit, images_per_second
 from rfdetr_sidecar import RfdetrModelIdentity
 
-BASELINE_DEVICE = "cpu"
+BASELINE_DEVICE = "cuda:0"
 DEFAULT_THRESHOLD = 0.001
 DEFAULT_MAX_DETS = 100
-BASELINE_CACHE_LABEL = "fp32_cpu_coco_val2017"
+BASELINE_CACHE_LABEL = "fp32_cuda0_coco_val2017"
 BASELINE_CACHE_SUFFIX = ".report.json"
 
 FP32_MAX_ABS_AP_DELTA = 0.01
@@ -404,7 +403,13 @@ def _finalise(evaluator: Any) -> dict[str, float]:
     return metrics_from_stats(np.asarray(stats, dtype=np.float64).tolist())
 
 
-def _validation_meta(context: ValidationContext, *, method: str, extra: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def _validation_meta(
+    context: ValidationContext,
+    *,
+    method: str,
+    device: str,
+    extra: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
     identity = context.identity
     meta: dict[str, Any] = {
         "method": method,
@@ -416,7 +421,7 @@ def _validation_meta(context: ValidationContext, *, method: str, extra: Mapping[
         "max_dets": context.max_dets,
         "num_select": context.num_select,
         "decode_background": identity.decode_background,
-        "device": BASELINE_DEVICE,
+        "device": device,
         "limit": context.limit,
         "truncated": context.truncated,
         **compute_drop_last_stats(len(context.paths), context.batch_size),
@@ -426,12 +431,11 @@ def _validation_meta(context: ValidationContext, *, method: str, extra: Mapping[
     return meta
 
 
-def assert_cpu_model(model: Any, *, label: str) -> None:
-    """Fail unless the model and every parameter live on CPU.
+def assert_model_device(model: Any, *, device: str, label: str) -> None:
+    """Fail unless the model and every parameter live on the requested device.
 
     ``RFDETR.model`` is a ``ModelContext`` wrapper (``.device`` plus an inner ``LWDETR`` module), not
-    an ``nn.Module``, so both are inspected. GPU execution would silently change the baseline:
-    importing ``rfdetr`` enables TF32 matmul precision on Ampere+.
+    an ``nn.Module``, so both are inspected.
     """
     context = model.model
     devices: set[str] = set()
@@ -446,12 +450,16 @@ def assert_cpu_model(model: Any, *, label: str) -> None:
     if inner is not None and hasattr(inner, "parameters"):
         devices.update(str(parameter.device) for parameter in inner.parameters())
 
-    off_cpu = sorted(device for device in devices if not device.startswith(BASELINE_DEVICE))
-    if off_cpu:
+    unexpected = sorted(actual for actual in devices if actual != device)
+    if not devices or unexpected:
         raise RuntimeError(
-            f"{label} is on {off_cpu}, not {BASELINE_DEVICE}; rfdetr auto-selects CUDA when "
-            "available, so device='cpu' must be passed explicitly"
+            f"{label} is on {sorted(devices)}, not {device}; refusing to run on a different device"
         )
+
+
+def assert_cpu_model(model: Any, *, label: str) -> None:
+    """Fail unless the model and every parameter live on CPU."""
+    assert_model_device(model, device="cpu", label=label)
 
 
 # --------------------------------------------------------------------------- baseline sweep
@@ -464,7 +472,7 @@ def validate_source_baseline(
     cache_root: str | Path,
     force: bool = False,
 ) -> ValidationResult:
-    """Score the PyTorch model on CPU, memoised per ``(size, batch)``.
+    """Score the PyTorch model on CUDA 0, memoised per ``(size, batch)``.
 
     Chunking is mandatory: ``predict()`` stacks every supplied image into one tensor and runs a
     single forward pass, so passing all 5,000 paths at once exhausts memory. The chunk size equals
@@ -479,9 +487,11 @@ def validate_source_baseline(
 
     import torch  # local import: keeps module import light for hermetic tests
 
+    if not torch.cuda.is_available():
+        raise RuntimeError("the RF-DETR source baseline requires CUDA on device cuda:0")
+
     identity = context.identity
     model = identity.model_cls(pretrain_weights=str(context.weights_path), device=BASELINE_DEVICE)
-    assert_cpu_model(model, label=f"baseline {identity.model_id}")
 
     evaluator = _new_evaluator(context, coco_gt)
     decode_ms = 0.0
@@ -494,6 +504,7 @@ def validate_source_baseline(
         images = [load_rgb_image(path) for path in batch_paths]
         decode_ms += (time.perf_counter() - start) * 1000.0
 
+        torch.cuda.synchronize(BASELINE_DEVICE)
         start = time.perf_counter()
         detections = model.predict(
             images,
@@ -501,6 +512,8 @@ def validate_source_baseline(
             shape=identity.target_hw,
             include_source_image=False,
         )
+        torch.cuda.synchronize(BASELINE_DEVICE)
+        assert_model_device(model, device=BASELINE_DEVICE, label=f"baseline {identity.model_id}")
         inference_ms += (time.perf_counter() - start) * 1000.0
         if not isinstance(detections, list):
             detections = [detections]
@@ -526,6 +539,7 @@ def validate_source_baseline(
         meta=_validation_meta(
             context,
             method="pytorch_predict",
+            device=BASELINE_DEVICE,
             extra={
                 "timing_scope": "end_to_end_including_decode",
                 "images_evaluated": evaluated_images,
@@ -578,89 +592,117 @@ def validate_onnx_artifact(
     *,
     coco_gt: Any,
 ) -> ValidationResult:
-    """Score an ONNX artifact with the numpy decode path used by ``rfdetr``'s own benchmark."""
+    """Score a CUDA ONNX session with the numpy decode path used by RF-DETR's own benchmark."""
     import torch
-    import onnxruntime as ort
+    from onnx_runtime.providers import resolve_provider, unregister_provider
+    from onnx_runtime.session import create_session
 
     artifact = Path(artifact_path)
     decode_detections = _load_decoder()
 
-    session = ort.InferenceSession(str(artifact), providers=["CPUExecutionProvider"])
-    contract = infer_rfdetr_input_contract(session, path=artifact)
-    graph_batch = get_onnx_static_batch_size(artifact)
-    if graph_batch != context.batch_size:
-        raise RuntimeError(f"{artifact.name} has static batch {graph_batch}, expected {context.batch_size}")
+    resolution = resolve_provider("cuda")
+    if not resolution.available:
+        unregister_provider("cuda", resolution)
+        raise RuntimeError(f"CUDAExecutionProvider is unavailable: {resolution.reason}")
 
-    input_name = session.get_inputs()[0].name
-    output_index = {
-        output.name: index for index, output in enumerate(session.get_outputs())
-    }
-    missing = {"dets", "labels"} - output_index.keys()
-    if missing:
-        raise RuntimeError(f"{artifact.name} is missing outputs {sorted(missing)}")
+    session = None
+    bundle = None
+    try:
+        bundle = create_session(
+            artifact,
+            provider="cuda",
+            device_id=0,
+            batch_size=context.batch_size,
+            resolution=resolution,
+            run_first_inference=False,
+            strict=True,
+        )
+        session = bundle.session
+        contract = infer_rfdetr_input_contract(session, path=artifact)
+        graph_batch = get_onnx_static_batch_size(artifact)
+        if graph_batch != context.batch_size:
+            raise RuntimeError(f"{artifact.name} has static batch {graph_batch}, expected {context.batch_size}")
 
-    evaluator = _new_evaluator(context, coco_gt)
-    preprocess_ms = 0.0
-    inference_ms = 0.0
-    postprocess_ms = 0.0
-    evaluated_images = 0
-    identity = context.identity
+        input_name = bundle.input_name
+        output_index = {
+            output.name: index for index, output in enumerate(session.get_outputs())
+        }
+        missing = {"dets", "labels"} - output_index.keys()
+        if missing:
+            raise RuntimeError(f"{artifact.name} is missing outputs {sorted(missing)}")
 
-    for batch_paths in iter_complete_batches(context.paths, context.batch_size):
-        start = time.perf_counter()
-        images = [load_rgb_image(path) for path in batch_paths]
-        original_sizes = [(image.width, image.height) for image in images]
-        batch_array = _preprocess_batch(images, identity, contract)
-        preprocess_ms += (time.perf_counter() - start) * 1000.0
+        evaluator = _new_evaluator(context, coco_gt)
+        preprocess_ms = 0.0
+        inference_ms = 0.0
+        postprocess_ms = 0.0
+        evaluated_images = 0
+        identity = context.identity
 
-        start = time.perf_counter()
-        raw_outputs = session.run(None, {input_name: batch_array})
-        inference_ms += (time.perf_counter() - start) * 1000.0
+        for batch_paths in iter_complete_batches(context.paths, context.batch_size):
+            start = time.perf_counter()
+            images = [load_rgb_image(path) for path in batch_paths]
+            original_sizes = [(image.width, image.height) for image in images]
+            batch_array = _preprocess_batch(images, identity, contract)
+            preprocess_ms += (time.perf_counter() - start) * 1000.0
 
-        start = time.perf_counter()
-        boxes_cwh = raw_outputs[output_index["dets"]]
-        logits = raw_outputs[output_index["labels"]]
-        chunk: dict[int, dict[str, Any]] = {}
-        for row, (path, (original_width, original_height)) in enumerate(
-            zip(batch_paths, original_sizes, strict=True)
-        ):
-            # image_size is the ORIGINAL (width, height): the decoder scales normalized cxcywh to
-            # original pixels and clips to these bounds. Passing the square resize size corrupts
-            # every box.
-            decoded = decode_detections(
-                boxes_cwh[row],
-                logits[row],
-                image_size=(original_width, original_height),
-                threshold=context.threshold,
-                num_select=context.num_select,
-                background_class_id=identity.decode_background,
-            )
-            chunk[context.image_id_for(path)] = _decoded_to_torch(decoded, torch)
-        evaluator.update(chunk)
-        evaluated_images += len(batch_paths)
-        postprocess_ms += (time.perf_counter() - start) * 1000.0
+            torch.cuda.synchronize(BASELINE_DEVICE)
+            start = time.perf_counter()
+            raw_outputs = session.run(None, {input_name: batch_array})
+            torch.cuda.synchronize(BASELINE_DEVICE)
+            inference_ms += (time.perf_counter() - start) * 1000.0
 
-    metrics = _finalise(evaluator)
-    timings = TimingSplit(
-        preprocess_ms=preprocess_ms,
-        inference_ms=inference_ms,
-        postprocess_ms=postprocess_ms,
-    )
-    return ValidationResult(
-        metrics=metrics,
-        fps=images_per_second(evaluated_images, timings.total_ms),
-        timings=timings.as_dict(),
-        meta=_validation_meta(
-            context,
-            method="onnxruntime_decode_detections",
-            extra={
-                "input_contract": contract.value,
-                "timing_scope": "split_preprocess_inference_postprocess",
-                "images_evaluated": evaluated_images,
-                "artifact": str(artifact),
-            },
-        ),
-    )
+            start = time.perf_counter()
+            boxes_cwh = raw_outputs[output_index["dets"]]
+            logits = raw_outputs[output_index["labels"]]
+            chunk: dict[int, dict[str, Any]] = {}
+            for row, (path, (original_width, original_height)) in enumerate(
+                zip(batch_paths, original_sizes, strict=True)
+            ):
+                # image_size is the ORIGINAL (width, height): the decoder scales normalized cxcywh to
+                # original pixels and clips to these bounds. Passing the square resize size corrupts
+                # every box.
+                decoded = decode_detections(
+                    boxes_cwh[row],
+                    logits[row],
+                    image_size=(original_width, original_height),
+                    threshold=context.threshold,
+                    num_select=context.num_select,
+                    background_class_id=identity.decode_background,
+                )
+                chunk[context.image_id_for(path)] = _decoded_to_torch(decoded, torch)
+            evaluator.update(chunk)
+            evaluated_images += len(batch_paths)
+            postprocess_ms += (time.perf_counter() - start) * 1000.0
+
+        metrics = _finalise(evaluator)
+        timings = TimingSplit(
+            preprocess_ms=preprocess_ms,
+            inference_ms=inference_ms,
+            postprocess_ms=postprocess_ms,
+        )
+        return ValidationResult(
+            metrics=metrics,
+            fps=images_per_second(evaluated_images, timings.total_ms),
+            timings=timings.as_dict(),
+            meta=_validation_meta(
+                context,
+                method="onnxruntime_decode_detections",
+                device=BASELINE_DEVICE,
+                extra={
+                    "input_contract": contract.value,
+                    "timing_scope": "split_preprocess_inference_postprocess",
+                    "images_evaluated": evaluated_images,
+                    "artifact": str(artifact),
+                },
+            ),
+        )
+    finally:
+        session = None
+        bundle = None
+        import gc
+
+        gc.collect()
+        unregister_provider("cuda", resolution)
 
 
 def _decoded_to_torch(decoded: Any, torch: Any) -> dict[str, Any]:
