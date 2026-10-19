@@ -1,0 +1,173 @@
+"""Generic float16 conversion for ONNX graphs."""
+
+from __future__ import annotations
+
+import os
+import re
+import warnings
+from collections.abc import Iterable
+from pathlib import Path
+
+import onnx
+from onnx import TensorProto
+
+try:  # pragma: no cover - import failure is reported at call time
+    from onnxconverter_common.float16 import convert_float_to_float16 as _convert_float_to_float16
+except ImportError:  # pragma: no cover
+    _convert_float_to_float16 = None  # type: ignore[assignment]
+
+_CLAMP_WARNING = re.compile(r"the float32 number .* will be truncated to", re.IGNORECASE)
+
+
+def atomic_save(model: onnx.ModelProto, out_path: str | Path) -> Path:
+    """Write *model* through a sibling temporary file so a crash cannot truncate it."""
+    destination = Path(out_path)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    temporary = destination.with_name(destination.name + ".tmp")
+    onnx.save(model, str(temporary))
+    os.replace(temporary, destination)
+    return destination
+
+
+def _iter_graphs(model: onnx.ModelProto) -> Iterable[onnx.GraphProto]:
+    """Yield the top-level graph and every subgraph attached to a node attribute."""
+
+    def walk(graph: onnx.GraphProto) -> Iterable[onnx.GraphProto]:
+        yield graph
+        for node in graph.node:
+            for attribute in node.attribute:
+                if attribute.HasField("g"):
+                    yield from walk(attribute.g)
+                for subgraph in attribute.graphs:
+                    yield from walk(subgraph)
+
+    yield from walk(model.graph)
+
+
+def _declared_elem_types(graph: onnx.GraphProto) -> dict[str, int]:
+    types: dict[str, int] = {}
+    for value_info in (*graph.input, *graph.value_info, *graph.output):
+        if value_info.type.HasField("tensor_type"):
+            types[value_info.name] = value_info.type.tensor_type.elem_type
+    return types
+
+
+def _repair_output_consumers(graph: onnx.GraphProto) -> int:
+    """Rewire consumers of a retained-float32 graph output onto its fp16 alias.
+
+    ``convert_float_to_float16(keep_io_types=True)`` leaves consumers reading the float32 cast
+    result while declaring float16 outputs. Point those consumers at the fp16 alias instead.
+    """
+    output_names = {value_info.name for value_info in graph.output}
+    fp16_alias: dict[str, str] = {}
+    for node in graph.node:
+        if node.op_type == "Cast" and len(node.input) == 1 and len(node.output) == 1:
+            source, target = node.input[0], node.output[0]
+            if target in output_names:
+                fp16_alias[target] = source
+    if not fp16_alias:
+        return 0
+
+    repaired = 0
+    for node in graph.node:
+        if node.op_type == "Cast":
+            continue
+        for index, name in enumerate(node.input):
+            alias = fp16_alias.get(name)
+            if alias is not None and alias != name:
+                node.input[index] = alias
+                repaired += 1
+    return repaired
+
+
+def _align_cast_output_types(graph: onnx.GraphProto) -> int:
+    """Retarget ``Cast`` nodes that claim float32 while their declared output is float16."""
+    declared = _declared_elem_types(graph)
+    realigned = 0
+    for node in graph.node:
+        if node.op_type != "Cast":
+            continue
+        to_attribute = next((attribute for attribute in node.attribute if attribute.name == "to"), None)
+        if to_attribute is None or to_attribute.i != TensorProto.FLOAT:
+            continue
+        output_types = {declared[name] for name in node.output if name in declared}
+        if output_types == {TensorProto.FLOAT16}:
+            to_attribute.i = TensorProto.FLOAT16
+            realigned += 1
+    return realigned
+
+
+def _sort_graph_nodes(graph: onnx.GraphProto) -> None:
+    """Kahn topological sort; repairs can disturb node order."""
+    available = {initializer.name for initializer in graph.initializer}
+    available.update(value_info.name for value_info in graph.input)
+
+    pending = list(graph.node)
+    ordered: list[onnx.NodeProto] = []
+    while pending:
+        ready = [node for node in pending if all(not name or name in available for name in node.input)]
+        if not ready:
+            ordered.extend(pending)
+            break
+        for node in ready:
+            ordered.append(node)
+            available.update(node.output)
+        ready_ids = {id(node) for node in ready}
+        pending = [node for node in pending if id(node) not in ready_ids]
+
+    del graph.node[:]
+    graph.node.extend(ordered)
+
+
+def _convert_without_clamp_noise(model: onnx.ModelProto) -> onnx.ModelProto:
+    if _convert_float_to_float16 is None:  # pragma: no cover
+        raise RuntimeError("onnxconverter-common is required for fp16 export")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        converted = _convert_float_to_float16(model, keep_io_types=True)
+    for entry in caught:
+        if _CLAMP_WARNING.search(str(entry.message)):
+            continue
+        warnings.warn_explicit(
+            str(entry.message),
+            entry.category,
+            entry.filename,
+            entry.lineno,
+        )
+    return converted
+
+
+def _assert_float32_io(model: onnx.ModelProto) -> None:
+    for role, value_infos in (("input", model.graph.input), ("output", model.graph.output)):
+        for value_info in value_infos:
+            elem_type = value_info.type.tensor_type.elem_type
+            if elem_type != TensorProto.FLOAT:
+                raise RuntimeError(
+                    f"fp16 conversion changed graph {role} {value_info.name!r} to "
+                    f"{TensorProto.DataType.Name(elem_type)}; expected FLOAT"
+                )
+
+
+def convert_fp16_model(model: onnx.ModelProto) -> onnx.ModelProto:
+    """Return a float16 copy with float32 I/O and a checker-valid graph."""
+    converted = _convert_without_clamp_noise(model)
+    for graph in _iter_graphs(converted):
+        _repair_output_consumers(graph)
+        _align_cast_output_types(graph)
+        _sort_graph_nodes(graph)
+    onnx.checker.check_model(converted, full_check=True)
+    _assert_float32_io(converted)
+    return converted
+
+
+def export_fp16(fp32_path: str | Path, out_path: str | Path) -> Path:
+    """Convert *fp32_path* to a float16 artifact at *out_path*."""
+    model = onnx.load(str(fp32_path))
+    return atomic_save(convert_fp16_model(model), Path(out_path))
+
+
+__all__ = [
+    "atomic_save",
+    "convert_fp16_model",
+    "export_fp16",
+]
