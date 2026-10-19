@@ -271,6 +271,16 @@ def test_benchmark_only_requires_providers() -> None:
     assert excinfo.value.code == 2
 
 
+def test_explicit_benchmark_run_id_is_accepted() -> None:
+    assert parse_args(["--benchmark-run-id", "run-2026.10.19"]).benchmark_run_id == "run-2026.10.19"
+
+
+def test_invalid_benchmark_run_id_exits_with_code_2() -> None:
+    with pytest.raises(SystemExit) as excinfo:
+        parse_args(["--benchmark-run-id", "bad:run"])
+    assert excinfo.value.code == 2
+
+
 def test_benchmark_ep_plugin_is_parsed() -> None:
     args = parse_args(["--benchmark-ep-plugin", "cuda=C:/plugins/cuda.dll"])
     assert args.benchmark_ep_plugins["cuda"].endswith("cuda.dll")

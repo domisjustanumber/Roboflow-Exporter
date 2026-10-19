@@ -70,16 +70,18 @@ from rfdetr_report import (
     write_report,
     write_report_html,
 )
-from rfdetr_sidecar import (
+from rf_detr.identity import (
     PRECISIONS,
+    SIZE_ORDER,
+    RfdetrModelIdentity,
+    identity_for,
+)
+from rfdetr_sidecar import (
     RGB_MEAN,
     RGB_STD,
     SIDECAR_FILENAME,
-    SIZE_ORDER,
-    RfdetrModelIdentity,
     ensure_weights,
     export_dir,
-    identity_for,
     write_family_sidecar,
 )
 from rfdetr_validation import (
@@ -253,6 +255,11 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     parser.add_argument(
+        "--benchmark-run-id",
+        default=None,
+        help="explicit benchmark run id; defaults to a UTC timestamp + random suffix",
+    )
+    parser.add_argument(
         "--benchmark-modes",
         default="both",
         help="benchmark timing modes: device,host or both",
@@ -364,6 +371,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--benchmark-only and --render-reports are mutually exclusive")
     if args.render_reports and args.benchmark_providers and not args.benchmark_only:
         parser.error("--render-reports does not accept --benchmark-providers")
+    if args.benchmark_run_id is not None:
+        from skellybench.schema import RUN_ID_PATTERN
+
+        if not RUN_ID_PATTERN.fullmatch(args.benchmark_run_id):
+            parser.error("--benchmark-run-id must be Windows-safe (letters, digits, '.', '_', '-')")
 
     args.exports_root = Path(args.exports_root).expanduser().resolve()
     args.build_root = Path(args.build_root).expanduser().resolve()
@@ -896,38 +908,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 0
 
     if args.render_reports:
-        rewritten = rewrite_report_html(args.exports_root)
-        overview_json, _ = write_overview(args.exports_root, generated_at=utc_now())
-        LOGGER.info("re-rendered %d report(s); overview: %s", rewritten, overview_json)
+        from pipeline import rebuild_reports
+
+        counts = rebuild_reports(args.exports_root)
+        LOGGER.info("re-rendered reports: %s", counts)
         return 0
 
-    pipeline = ExportPipeline(args)
-    pipeline.preflight(matrix)
+    from pipeline import execute
 
-    if args.benchmark_only:
-        measured = 0
-        for variant in matrix:
-            if pipeline.run_benchmark_only(variant):
-                measured += 1
-        sidecar = write_family_sidecar(args.exports_root, exporter_version=pipeline.exporter_version)
-        LOGGER.info("sidecar: %s", sidecar)
-        overview_json, _ = write_overview(args.exports_root, generated_at=utc_now())
-        LOGGER.info("overview: %s", overview_json)
-        LOGGER.info("done: %d/%d variant(s) benchmarked", measured, len(matrix))
-        return 0
-
-    built = 0
-    for variant in matrix:
-        if pipeline.run_variant(variant):
-            built += 1
-
-    sidecar = write_family_sidecar(args.exports_root, exporter_version=pipeline.exporter_version)
-    LOGGER.info("sidecar: %s", sidecar)
-    overview_json, _ = write_overview(args.exports_root, generated_at=utc_now())
-    LOGGER.info("overview: %s", overview_json)
-
-    LOGGER.info("done: %d/%d variant(s) built", built, len(matrix))
-    return 0
+    return execute(
+        args,
+        matrix,
+        argv=list(argv) if argv is not None else None,
+    )
 
 
 if __name__ == "__main__":
