@@ -129,7 +129,10 @@ def _nvidia_dll_directories() -> list[Path]:
     for root in roots:
         if not root.is_dir():
             continue
-        for candidate in sorted(root.glob("*/bin")):
+        candidates = list(root.glob("*/bin"))
+        for bin_dir in list(candidates):
+            candidates.extend(path for path in bin_dir.iterdir() if path.is_dir())
+        for candidate in sorted(candidates):
             if candidate.is_dir() and candidate not in directories:
                 directories.append(candidate)
     return directories
