@@ -24,8 +24,20 @@ def load_source_model(
     *,
     device: str = "cpu",
 ) -> Any:
-    """Construct an RF-DETR model on the requested device."""
-    return identity.model_cls(pretrain_weights=str(weights_path), device=device)
+    """Construct an RF-DETR model on the requested device and place its weights there."""
+    model = identity.model_cls(pretrain_weights=str(weights_path), device=device)
+    context = getattr(model, "model", None)
+    if context is not None:
+        inner = getattr(context, "model", None)
+        if hasattr(inner, "eval"):
+            inner.eval()
+        if getattr(context, "device", None) is not None:
+            # rfdetr defers the module move until predict()/evaluate(). Raw forward bypasses that
+            # decorator, so perform the same locked move before returning the model.
+            from rfdetr.detr import _move_model_context_to_device
+
+            _move_model_context_to_device(context)
+    return model
 
 
 def _inner_model(model: Any) -> Any:
@@ -72,9 +84,16 @@ def _raw_mapping(outputs: Any) -> dict[str, np.ndarray]:
         )
 
     if "dets" not in mapped or "labels" not in mapped:
-        raise RawInferenceError(
-            f"raw outputs are {sorted(mapped)}; expected keys 'dets' and 'labels'"
+        dets_key = next((key for key in ("dets", "pred_boxes", "boxes") if key in mapped), None)
+        labels_key = next(
+            (key for key in ("labels", "pred_logits", "logits") if key in mapped), None
         )
+        if dets_key is None or labels_key is None:
+            raise RawInferenceError(
+                f"raw outputs are {sorted(mapped)}; expected dets/labels or "
+                "pred_boxes/pred_logits"
+            )
+        mapped = {"dets": mapped[dets_key], "labels": mapped[labels_key]}
     dets = mapped["dets"]
     labels = mapped["labels"]
     if dets.ndim != 3 or dets.shape[-1] != 4:

@@ -175,6 +175,31 @@ def test_raw_forward_returns_dets_and_labels() -> None:
     assert outputs["labels"].shape == (1, 2, 6)
 
 
+def test_raw_forward_accepts_rfdetr_mapping_names() -> None:
+    class Inner:
+        def __call__(self, _tensor: torch.Tensor) -> dict[str, object]:
+            return {
+                "pred_boxes": torch.zeros((1, 2, 4), dtype=torch.float32),
+                "pred_logits": torch.zeros((1, 2, 6), dtype=torch.float32),
+                "aux_outputs": [],
+            }
+
+    class Wrapper:
+        model = Inner()
+
+    class RFDETR:
+        model = Wrapper()
+
+    outputs = raw_forward(
+        RFDETR(),
+        np.zeros((1, 3, 8, 8), dtype=np.float32),
+        device="cpu",
+    )
+    assert set(outputs) == {"dets", "labels"}
+    assert outputs["dets"].shape == (1, 2, 4)
+    assert outputs["labels"].shape == (1, 2, 6)
+
+
 def test_raw_forward_rejects_predict_only_model() -> None:
     class PredictOnly:
         def predict(self) -> None:
