@@ -1,4 +1,7 @@
 exports/
+logs/
+*.log
+plans/
 __pycache__/
 model_cache/
 build/
