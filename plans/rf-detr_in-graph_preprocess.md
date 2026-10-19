@@ -1,5 +1,17 @@
 # RF-DETR in-graph preprocessing (Tier 1)
 
+> **Superseded (2026-10-17).** This implemented as designed in `rfdetr_onnx_preprocess.py`, with two
+> deliberate deviations:
+>
+> * The **uint8 input variant** listed below as "optional via flag" is **not built**. Every artifact
+>   accepts float32 RGB NCHW in `[0, 255]`; int8 is produced later by static QDQ quantization and
+>   still keeps float32 I/O, so a uint8 Cast branch would be permanently untested surface.
+> * The **mtime-based cache and `ensure_rfdetr_preprocess_onnx` are gone.** Preprocessing now writes
+>   to an explicit destination via `apply_in_graph_preprocess(src, out, ...)`, and the batch
+>   dimension is never symbolized — artifacts are static-batch by design.
+>
+> See `README.md` for the current pipeline.
+
 **Overview:** Prepend an ONNX preprocessing subgraph to existing RF-DETR detector models so Tier 1 accepts fixed-size NCHW RGB input (uint8 or float [0,255]) and performs ImageNet normalization inside the graph—matching YOLOX’s pattern while keeping stretch resize and BGR→RGB on the CPU.
 
 ## Todos

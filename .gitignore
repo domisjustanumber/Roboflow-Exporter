@@ -1,2 +1,6 @@
 exports/
 __pycache__/
+model_cache/
+build/
+.pytest_cache/
+*.tmp
