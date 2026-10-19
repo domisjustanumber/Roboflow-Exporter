@@ -7,15 +7,15 @@ from pathlib import Path
 
 import pytest
 
-from rfdetr_coco_dataset import (
+from pipeline.coco_dataset import (
     DEFAULT_DATA_ROOT,
     ENV_VAR,
     EXPECTED_IMAGE_COUNT,
     CocoDatasetError,
-    build_coco_ground_truth,
-    ensure_coco_val_dataset,
-    image_paths,
-    resolve_data_root,
+    build_ground_truth,
+    ensure_validation_dataset,
+    list_image_paths,
+    resolve_dataset_root,
 )
 
 
@@ -49,17 +49,17 @@ def _make_split(root: Path, count: int = 3, *, with_annotation: bool = True, wit
 
 def test_cli_root_wins_over_env_and_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ENV_VAR, str(tmp_path / "from_env"))
-    assert resolve_data_root(tmp_path / "from_cli") == (tmp_path / "from_cli").resolve()
+    assert resolve_dataset_root(tmp_path / "from_cli") == (tmp_path / "from_cli").resolve()
 
 
 def test_env_root_wins_over_default(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(ENV_VAR, str(tmp_path / "from_env"))
-    assert resolve_data_root(None) == (tmp_path / "from_env").resolve()
+    assert resolve_dataset_root(None) == (tmp_path / "from_env").resolve()
 
 
 def test_default_root_is_the_shared_checkout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv(ENV_VAR, raising=False)
-    resolved = resolve_data_root(None)
+    resolved = resolve_dataset_root(None)
     assert resolved == DEFAULT_DATA_ROOT.resolve()
     assert resolved.name == "coco_val2017"
     assert resolved.parent.name == "coco_data"
@@ -71,7 +71,7 @@ def test_default_root_is_the_shared_checkout(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_discovers_a_complete_split(tmp_path: Path) -> None:
     _make_split(tmp_path, count=4)
-    dataset = ensure_coco_val_dataset(tmp_path, require_full_split=False)
+    dataset = ensure_validation_dataset(tmp_path, require_full_split=False)
 
     assert dataset.image_count == 4
     assert dataset.root == tmp_path.resolve()
@@ -85,7 +85,7 @@ def test_discovers_a_complete_split(tmp_path: Path) -> None:
 
 def test_missing_root_reports_every_problem(tmp_path: Path) -> None:
     with pytest.raises(CocoDatasetError) as excinfo:
-        ensure_coco_val_dataset(tmp_path / "absent")
+        ensure_validation_dataset(tmp_path / "absent")
     message = str(excinfo.value)
     assert "dataset root does not exist" in message
     assert "missing images directory" in message
@@ -96,43 +96,43 @@ def test_missing_root_reports_every_problem(tmp_path: Path) -> None:
 def test_missing_images_directory(tmp_path: Path) -> None:
     _make_split(tmp_path, with_images=False)
     with pytest.raises(CocoDatasetError, match="missing images directory"):
-        ensure_coco_val_dataset(tmp_path, require_full_split=False)
+        ensure_validation_dataset(tmp_path, require_full_split=False)
 
 
 def test_missing_annotation_file(tmp_path: Path) -> None:
     _make_split(tmp_path, with_annotation=False)
     with pytest.raises(CocoDatasetError, match="missing annotation file"):
-        ensure_coco_val_dataset(tmp_path, require_full_split=False)
+        ensure_validation_dataset(tmp_path, require_full_split=False)
 
 
 def test_empty_images_directory(tmp_path: Path) -> None:
     _make_split(tmp_path, count=0)
     with pytest.raises(CocoDatasetError, match="no JPEG images found"):
-        ensure_coco_val_dataset(tmp_path, require_full_split=False)
+        ensure_validation_dataset(tmp_path, require_full_split=False)
 
 
 def test_partial_split_is_rejected_by_default(tmp_path: Path) -> None:
     _make_split(tmp_path, count=3)
     with pytest.raises(CocoDatasetError, match=f"expected {EXPECTED_IMAGE_COUNT}"):
-        ensure_coco_val_dataset(tmp_path)
+        ensure_validation_dataset(tmp_path)
 
 
 def test_partial_split_is_accepted_when_opted_in(tmp_path: Path) -> None:
     _make_split(tmp_path, count=3)
-    assert ensure_coco_val_dataset(tmp_path, require_full_split=False).image_count == 3
+    assert ensure_validation_dataset(tmp_path, require_full_split=False).image_count == 3
 
 
 # --------------------------------------------------------------------------- image listing
 
 
-def test_image_paths_are_sorted_and_filtered(tmp_path: Path) -> None:
+def test_list_image_paths_are_sorted_and_filtered(tmp_path: Path) -> None:
     _make_split(tmp_path, count=3)
     images_dir = tmp_path / "coco" / "images" / "val2017"
     (images_dir / "notes.txt").write_text("skip", encoding="utf-8")
     (images_dir / "nested").mkdir()
 
-    dataset = ensure_coco_val_dataset(tmp_path, require_full_split=False)
-    paths = image_paths(dataset)
+    dataset = ensure_validation_dataset(tmp_path, require_full_split=False)
+    paths = list_image_paths(dataset)
 
     assert [path.name for path in paths] == ["000000000000.jpg", "000000000001.jpg", "000000000002.jpg"]
 
@@ -140,11 +140,11 @@ def test_image_paths_are_sorted_and_filtered(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- ground truth
 
 
-def test_build_coco_ground_truth_maps_file_names_to_ids(tmp_path: Path) -> None:
+def test_build_ground_truth_maps_file_names_to_ids(tmp_path: Path) -> None:
     _make_split(tmp_path, count=3)
     annotation_file = tmp_path / "coco" / "annotations" / "instances_val2017.json"
 
-    coco, image_id_by_name = build_coco_ground_truth(annotation_file)
+    coco, image_id_by_name = build_ground_truth(annotation_file)
 
     assert coco is not None
     assert image_id_by_name["000000000000.jpg"] == 1000
@@ -152,7 +152,7 @@ def test_build_coco_ground_truth_maps_file_names_to_ids(tmp_path: Path) -> None:
     assert len(image_id_by_name) == 3
 
 
-def test_build_coco_ground_truth_uses_the_annotation_id_not_the_stem(tmp_path: Path) -> None:
+def test_build_ground_truth_uses_the_annotation_id_not_the_stem(tmp_path: Path) -> None:
     annotation_file = tmp_path / "coco" / "annotations" / "instances_val2017.json"
     annotation_file.parent.mkdir(parents=True, exist_ok=True)
     annotation_file.write_text(
@@ -167,14 +167,14 @@ def test_build_coco_ground_truth_uses_the_annotation_id_not_the_stem(tmp_path: P
         encoding="utf-8",
     )
 
-    _, image_id_by_name = build_coco_ground_truth(annotation_file)
+    _, image_id_by_name = build_ground_truth(annotation_file)
     assert image_id_by_name == {"000000039769.jpg": 42}
 
 
-def test_build_coco_ground_truth_rejects_an_empty_image_list(tmp_path: Path) -> None:
+def test_build_ground_truth_rejects_an_empty_image_list(tmp_path: Path) -> None:
     annotation_file = tmp_path / "instances.json"
     annotation_file.write_text(
         json.dumps({"images": [], "annotations": [], "categories": []}), encoding="utf-8"
     )
     with pytest.raises(CocoDatasetError, match="contains no images"):
-        build_coco_ground_truth(annotation_file)
+        build_ground_truth(annotation_file)

@@ -1,6 +1,5 @@
 """Discovery and validation of the COCO ``val2017`` split used for validation.
 
-
 The pipeline needs exactly three things from the dataset: the image files, the instances JSON and
 the annotations' ``file_name -> image_id`` mapping. It never asks ``rfdetr`` to build a dataset
 object, because the accuracy and throughput passes consume plain paths. A hardlinking "native
@@ -20,8 +19,9 @@ from typing import Any
 
 ENV_VAR = "RF_EXPORTER_DATA_ROOT"
 
+# ``pipeline/coco_dataset.py`` -> repository root -> sibling shared dataset checkout.
 DEFAULT_DATA_ROOT = (
-    Path(__file__).resolve().parent.parent
+    Path(__file__).resolve().parents[2]
     / "_datasets"
     / "coco_data"
     / "coco_val2017"
@@ -56,7 +56,7 @@ class CocoValDataset:
         }
 
 
-def resolve_data_root(cli_root: str | Path | None = None) -> Path:
+def resolve_dataset_root(cli_root: str | Path | None = None) -> Path:
     """Resolve the dataset root using the documented precedence and return an absolute path."""
     if cli_root is not None:
         return Path(cli_root).expanduser().resolve()
@@ -66,7 +66,7 @@ def resolve_data_root(cli_root: str | Path | None = None) -> Path:
     return DEFAULT_DATA_ROOT.resolve()
 
 
-def image_paths(dataset: CocoValDataset) -> list[Path]:
+def list_image_paths(dataset: CocoValDataset) -> list[Path]:
     """Sorted JPEG paths in the split (deterministic order for baselines and artifacts)."""
     return sorted(
         path
@@ -75,7 +75,7 @@ def image_paths(dataset: CocoValDataset) -> list[Path]:
     )
 
 
-def ensure_coco_val_dataset(
+def ensure_validation_dataset(
     root: str | Path | None = None,
     *,
     require_full_split: bool = True,
@@ -89,7 +89,7 @@ def ensure_coco_val_dataset(
     Raises:
         CocoDatasetError: listing everything that is missing so a preflight failure is actionable.
     """
-    resolved = resolve_data_root(root)
+    resolved = resolve_dataset_root(root)
     images_dir = resolved / IMAGES_RELATIVE
     annotation_file = resolved / ANNOTATION_RELATIVE
 
@@ -129,7 +129,7 @@ def ensure_coco_val_dataset(
     )
 
 
-def build_coco_ground_truth(annotation_file: str | Path) -> tuple[Any, dict[str, int]]:
+def build_ground_truth(annotation_file: str | Path) -> tuple[Any, dict[str, int]]:
     """Load the instances JSON once and build the ``file_name -> image_id`` map.
 
     The filename stem is **not** the COCO image id (``000000039769.jpg`` -> ``39769`` happens to
@@ -144,3 +144,18 @@ def build_coco_ground_truth(annotation_file: str | Path) -> tuple[Any, dict[str,
     if not image_id_by_name:
         raise CocoDatasetError(f"{annotation_file} contains no images")
     return coco, image_id_by_name
+
+
+__all__ = [
+    "ANNOTATION_RELATIVE",
+    "DEFAULT_DATA_ROOT",
+    "ENV_VAR",
+    "EXPECTED_IMAGE_COUNT",
+    "IMAGES_RELATIVE",
+    "CocoDatasetError",
+    "CocoValDataset",
+    "build_ground_truth",
+    "ensure_validation_dataset",
+    "list_image_paths",
+    "resolve_dataset_root",
+]

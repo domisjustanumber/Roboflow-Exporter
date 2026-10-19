@@ -38,12 +38,12 @@ def _prepare_dataset(args: Any) -> tuple[Any | None, dict[str, int] | None]:
     if not needs_dataset:
         return None, None
 
-    from rfdetr_coco_dataset import build_coco_ground_truth, ensure_coco_val_dataset
+    from .coco_dataset import build_ground_truth, ensure_validation_dataset
 
-    dataset = ensure_coco_val_dataset(args.coco_root)
+    dataset = ensure_validation_dataset(args.coco_root)
     image_id_by_name = None
     if not args.skip_validation and not args.benchmark_only:
-        _coco, image_id_by_name = build_coco_ground_truth(dataset.annotation_file)
+        _coco, image_id_by_name = build_ground_truth(dataset.annotation_file)
     return dataset, image_id_by_name
 
 
@@ -187,9 +187,9 @@ def execute(args: Any, variants: Sequence[Any], *, argv: Sequence[str] | None = 
         if dataset is None:
             raise RuntimeError("benchmarking requires the COCO dataset")
         protocol = _protocol_from_args(args)
-        from rfdetr_coco_dataset import image_paths
+        from .coco_dataset import list_image_paths
 
-        paths = image_paths(dataset)
+        paths = list_image_paths(dataset)
         for key, info in artifacts.items():
             report = run_benchmark(
                 info.spec.identity,
@@ -297,10 +297,10 @@ def _run_benchmark_only(
     dataset: Any,
     run: dict[str, Any],
 ) -> int:
-    from rfdetr_coco_dataset import image_paths
+    from .coco_dataset import list_image_paths
 
     protocol = _protocol_from_args(args)
-    paths = image_paths(dataset)
+    paths = list_image_paths(dataset)
     reports = []
     for spec in specs:
         artifact = spec.artifact_path(args.exports_root)

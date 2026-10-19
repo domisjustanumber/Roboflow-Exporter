@@ -518,7 +518,7 @@ source model reports pass validation.
 | `onnx_runtime/` | ORT providers/sessions, preprocessing, raw inference, decode, throughput |
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, report metadata |
-| `rfdetr_coco_dataset.py` | `val2017` discovery/validation (shared dataset discovery only) |
+| `pipeline/coco_dataset.py` | COCO `val2017` discovery/validation and image-id mapping |
 | `scripts/migrate_reports.py` | Non-destructive legacy report migration |
 | `scripts/install_cuda_ep.py` | Build/install the standalone CUDA EP ABI wheel |
 
