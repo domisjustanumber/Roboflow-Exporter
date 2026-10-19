@@ -14,9 +14,13 @@ from onnx_convert import atomic_save, convert_fp16_model, export_fp16
 BATCH, CHANNELS, HEIGHT, WIDTH = 1, 3, 16, 16
 
 
-def _graph(*, intermediate_output: bool = False) -> onnx.ModelProto:
-    nodes = [
-        helper.make_node("Conv", ["input", "conv_w"], ["conv"], kernel_shape=[3, 3], pads=[1, 1, 1, 1]),
+def _graph(*, intermediate_output: bool = False, identity_input_cast: bool = False) -> onnx.ModelProto:
+    conv_input = "casted" if identity_input_cast else "input"
+    nodes = []
+    if identity_input_cast:
+        nodes.append(helper.make_node("Cast", ["input"], ["casted"], to=TensorProto.FLOAT))
+    nodes += [
+        helper.make_node("Conv", [conv_input, "conv_w"], ["conv"], kernel_shape=[3, 3], pads=[1, 1, 1, 1]),
         helper.make_node("Relu", ["conv"], ["relu"]),
         helper.make_node("GlobalAveragePool", ["relu"], ["pooled"]),
         helper.make_node("Flatten", ["pooled"], ["flat"], axis=1),
@@ -66,6 +70,15 @@ def test_convert_keeps_float32_io_and_is_valid() -> None:
 def test_convert_handles_intermediate_output() -> None:
     converted = convert_fp16_model(_graph(intermediate_output=True))
     onnx.checker.check_model(converted, full_check=True)
+
+
+def test_convert_repairs_removed_input_cast_pair() -> None:
+    converted = convert_fp16_model(_graph(identity_input_cast=True))
+    onnx.checker.check_model(converted, full_check=True)
+    conv = next(node for node in converted.graph.node if node.op_type == "Conv")
+    producer = next(node for node in converted.graph.node if node.output[0] == conv.input[0])
+    assert producer.op_type == "Cast"
+    assert next(attribute.i for attribute in producer.attribute if attribute.name == "to") == TensorProto.FLOAT16
 
 
 def test_convert_shrinks_weights() -> None:

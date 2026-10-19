@@ -97,6 +97,70 @@ def _align_cast_output_types(graph: onnx.GraphProto) -> int:
     return realigned
 
 
+def _repair_input_consumers(graph: onnx.GraphProto) -> int:
+    """Re-cast retained-float32 graph inputs for consumers that now expect float16.
+
+    ``convert_float_to_float16(keep_io_types=True)`` inserts an input ``Cast`` and then its
+    ``remove_unnecessary_cast_node`` pass can eliminate it when the source graph already had an
+    identity ``Cast(input -> float32)``. The downstream node is then rewired straight to the
+    retained-float32 graph input while its weights and declared output are float16, which fails
+    shape inference with an inconsistent-type error.
+    """
+    retained_inputs = {
+        value_info.name: value_info
+        for value_info in graph.input
+        if value_info.type.tensor_type.elem_type == TensorProto.FLOAT
+    }
+    if not retained_inputs:
+        return 0
+
+    declared = _declared_elem_types(graph)
+    existing_names = set(declared)
+    existing_names.update(initializer.name for initializer in graph.initializer)
+    for node in graph.node:
+        existing_names.add(node.name)
+        existing_names.update(node.output)
+    repaired = 0
+    added: list[onnx.NodeProto] = []
+    for node in list(graph.node):
+        if node.op_type == "Cast":
+            continue
+        output_types = {declared[name] for name in node.output if name in declared}
+        if output_types != {TensorProto.FLOAT16}:
+            continue
+        for index, name in enumerate(node.input):
+            graph_input = retained_inputs.get(name)
+            if graph_input is None:
+                continue
+            base = f"{node.name or 'node'}_input_cast_{index}"
+            cast_name = base
+            suffix = 1
+            while cast_name in existing_names:
+                cast_name = f"{base}_{suffix}"
+                suffix += 1
+            existing_names.add(cast_name)
+
+            cast_output = cast_name
+            added.append(
+                onnx.helper.make_node(
+                    "Cast",
+                    [name],
+                    [cast_output],
+                    name=cast_name,
+                    to=TensorProto.FLOAT16,
+                )
+            )
+            value_info = graph.value_info.add()
+            value_info.CopyFrom(graph_input)
+            value_info.name = cast_output
+            value_info.type.tensor_type.elem_type = TensorProto.FLOAT16
+            node.input[index] = cast_output
+            repaired += 1
+
+    graph.node.extend(added)
+    return repaired
+
+
 def _sort_graph_nodes(graph: onnx.GraphProto) -> None:
     """Kahn topological sort; repairs can disturb node order."""
     available = {initializer.name for initializer in graph.initializer}
@@ -153,6 +217,7 @@ def convert_fp16_model(model: onnx.ModelProto) -> onnx.ModelProto:
     converted = _convert_without_clamp_noise(model)
     for graph in _iter_graphs(converted):
         _repair_output_consumers(graph)
+        _repair_input_consumers(graph)
         _align_cast_output_types(graph)
         _sort_graph_nodes(graph)
     onnx.checker.check_model(converted, full_check=True)
