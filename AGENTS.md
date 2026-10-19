@@ -1,6 +1,7 @@
 # Repository Instructions
 
-This file uses ASD-STE100 Simplified Technical English.
+All documentation must use ASD-STE100 Simplified Technical English.
+This rule applies to `README.md`, `AGENTS.md`, and module docstrings.
 Use short sentences. Use active voice. Use one instruction per sentence.
 
 ## 1. Purpose
