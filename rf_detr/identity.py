@@ -34,6 +34,11 @@ class RfdetrModelIdentity:
         return f"{FAMILY_MODEL_ID}-{self.size_key}"
 
     @property
+    def family_model_id(self) -> str:
+        """Compatibility alias used by the legacy sidecar/report helpers."""
+        return FAMILY_MODEL_ID
+
+    @property
     def target_hw(self) -> tuple[int, int]:
         return (self.resolution, self.resolution)
 
