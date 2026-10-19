@@ -233,7 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--skip-validation",
         action="store_true",
-        help="skip COCO validation (the report says so rather than implying the control passed)",
+        help="skip accuracy scoring; model reports omit accuracy and can be regenerated later",
     )
     parser.add_argument(
         "--limit",
@@ -244,7 +244,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--force",
         action="store_true",
-        help="re-materialise and re-validate variants from the staged fp32 graphs (baseline cache kept)",
+        help="re-export artifacts and regenerate model reports",
     )
     parser.add_argument(
         "--benchmark-providers",
@@ -305,7 +305,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--benchmark-force",
         action="store_true",
-        help="re-measure providers that already have a record on this hardware",
+        help="legacy compatibility flag; new benchmark runs always use a fresh run id",
     )
     parser.add_argument(
         "--benchmark-only",
@@ -315,7 +315,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--render-reports",
         action="store_true",
-        help="rebuild report HTML (and the overview) from existing JSON, then exit",
+        help="rebuild model/benchmark/summary HTML and indexes from existing JSON, then exit",
     )
     parser.add_argument("--dry-run", action="store_true", help="print the matrix and exit, touching nothing")
     return parser
