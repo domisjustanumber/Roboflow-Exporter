@@ -45,7 +45,7 @@ def collect_environment(
         "python_implementation": platform.python_implementation(),
         "platform": platform.platform(),
         "machine": platform.machine(),
-        "executable": sys.executable,
+        "executable": Path(sys.executable).name,
         "packages": {name: package_version(name) for name in packages},
     }
 

@@ -65,6 +65,13 @@ _PATH_KEYS = frozenset(
         "sidecar_path",
         "report_json_path",
         "report_html_path",
+        "root",
+        "images_dir",
+        "annotation_file",
+        "executable",
+        "cache_dir",
+        "nv_runtime_cache_path",
+        "load_config",
     }
 )
 

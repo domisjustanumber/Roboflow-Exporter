@@ -15,6 +15,7 @@ from onnx_runtime.preprocess import preprocess_batch
 from onnx_runtime.providers import (
     provider_spec,
     resolve_provider,
+    sanitize_provider_options,
 )
 from onnx_runtime.session import SessionBundle, create_session
 from onnx_runtime.throughput import build_record, run_passes, unavailable_record
@@ -222,7 +223,7 @@ def run_benchmark(
                         ),
                         "providers": bundle.providers,
                     },
-                    provider_options=bundle.provider_options,
+                    provider_options=sanitize_provider_options(bundle.provider_options),
                     input_signature_id=model["input_signature_id"],
                 )
                 if provider_key in {"cuda", "tensorrt_rtx"} and (run.get("machine") or {}).get("gpus"):

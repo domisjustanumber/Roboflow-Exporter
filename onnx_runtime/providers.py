@@ -341,6 +341,24 @@ def provider_options(
     return {}
 
 
+def sanitize_provider_options(options: Mapping[str, Any]) -> dict[str, Any]:
+    """Return provider options without local cache paths."""
+    cleaned = dict(options)
+    cleaned.pop("nv_runtime_cache_path", None)
+    load_config = cleaned.get("load_config")
+    if isinstance(load_config, str):
+        try:
+            config = json.loads(load_config)
+        except json.JSONDecodeError:
+            cleaned.pop("load_config", None)
+        else:
+            gpu = config.get("GPU")
+            if isinstance(gpu, dict):
+                gpu.pop("CACHE_DIR", None)
+            cleaned["load_config"] = json.dumps(config, sort_keys=True)
+    return cleaned
+
+
 __all__ = [
     "MODES",
     "PROVIDERS",
@@ -351,5 +369,6 @@ __all__ = [
     "provider_spec",
     "register_nvidia_dll_directories",
     "resolve_provider",
+    "sanitize_provider_options",
     "unregister_provider",
 ]

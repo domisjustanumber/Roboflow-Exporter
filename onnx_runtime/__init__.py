@@ -40,6 +40,7 @@ from .providers import (
     provider_spec,
     register_nvidia_dll_directories,
     resolve_provider,
+    sanitize_provider_options,
     unregister_provider,
 )
 from .session import SessionBundle, create_session
@@ -81,6 +82,7 @@ __all__ = [
     "resolve_provider",
     "run_feeds",
     "run_passes",
+    "sanitize_provider_options",
     "run_raw",
     "tensor_inputs",
     "unavailable_record",

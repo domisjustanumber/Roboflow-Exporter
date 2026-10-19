@@ -12,6 +12,7 @@ import numpy as np
 
 from onnx_runtime.inference import run_raw
 from onnx_runtime.preprocess import preprocess_batch as onnx_preprocess_batch
+from onnx_runtime.providers import sanitize_provider_options
 from onnx_runtime.session import create_session
 from onnx_runtime.throughput import build_record
 from report_core import sha256_file
@@ -263,7 +264,7 @@ def run_accuracy(
             "create_ms": round(session_bundle.create_ms, 3),
             "providers": session_bundle.providers,
         },
-        provider_options=session_bundle.provider_options,
+        provider_options=sanitize_provider_options(session_bundle.provider_options),
         input_signature_id=input_signature_id(signature),
     )
     performance = {
