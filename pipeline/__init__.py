@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from .accuracy import AccuracyRun, run_accuracy
-from .artifacts import ArtifactInfo, ArtifactSpec, ensure_artifact, ensure_raw_export
-from .benchmark import BenchmarkRun, run_benchmark
+from .accuracy import AccuracyResult, accuracy_images, run_onnx_pass, run_source_passes
+from .artifacts import ArtifactInfo, ArtifactSpec, CheckpointInfo, ensure_artifact, ensure_raw_export
+from .benchmark import PerformanceResult, run_benchmark
 from .coco_dataset import (
     CocoDatasetError,
     CocoValDataset,
@@ -13,44 +13,35 @@ from .coco_dataset import (
     list_image_paths,
     resolve_dataset_root,
 )
-from .orchestrator import execute
-from .reports import (
-    AccuracyBenchmarkReport,
-    ensure_onnx_model_report,
-    ensure_source_model_report,
-    rebuild_reports,
-    restore_benchmark_reports,
-    write_accuracy_benchmark_report,
-    write_run_artifacts,
-)
-from .run_context import finish_run_context, make_run_context, make_run_id
+from .orchestrator import execute, expand_specs
+from .reports import LineageError, blocked_artifacts, rebuild_reports
+from .run_context import RunContext, capture_run_context
 from .sidecar import write_family_sidecar
 
 __all__ = [
-    "AccuracyBenchmarkReport",
-    "AccuracyRun",
+    "AccuracyResult",
     "ArtifactInfo",
     "ArtifactSpec",
-    "BenchmarkRun",
+    "CheckpointInfo",
     "CocoDatasetError",
     "CocoValDataset",
+    "LineageError",
+    "PerformanceResult",
+    "RunContext",
+    "accuracy_images",
+    "blocked_artifacts",
     "build_ground_truth",
+    "capture_run_context",
     "ensure_artifact",
-    "ensure_onnx_model_report",
     "ensure_raw_export",
-    "ensure_source_model_report",
     "ensure_validation_dataset",
     "execute",
-    "finish_run_context",
+    "expand_specs",
     "list_image_paths",
-    "make_run_context",
-    "make_run_id",
     "rebuild_reports",
     "resolve_dataset_root",
-    "restore_benchmark_reports",
-    "run_accuracy",
     "run_benchmark",
-    "write_accuracy_benchmark_report",
+    "run_onnx_pass",
+    "run_source_passes",
     "write_family_sidecar",
-    "write_run_artifacts",
 ]

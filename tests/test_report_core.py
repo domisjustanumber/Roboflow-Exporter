@@ -12,12 +12,10 @@ import pytest
 from report_core import (
     atomic_write_json,
     atomic_write_text,
-    collect_environment,
     describe_file,
     format_filesize,
     format_number,
     format_percent,
-    project_version,
     read_json,
     sha256_bytes,
     sha256_file,
@@ -82,24 +80,6 @@ def test_format_helpers() -> None:
 def test_utc_stamp_is_windows_safe() -> None:
     assert utc_stamp(STAMP) == "20261019T123456Z"
     assert ":" not in utc_stamp(STAMP)
-
-
-def test_collect_environment_records_installed_and_missing_packages() -> None:
-    environment = collect_environment(("pytest", "definitely-not-a-real-package-xyz"))
-    assert environment["python"]
-    assert environment["platform"]
-    assert environment["packages"]["pytest"] != "not installed"
-    assert environment["packages"]["definitely-not-a-real-package-xyz"] == "not installed"
-
-
-def test_project_version_reads_given_pyproject(tmp_path: Path) -> None:
-    pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text('[project]\nname = "x"\nversion = "9.9.9"\n', encoding="utf-8")
-    assert project_version(pyproject) == "9.9.9"
-
-
-def test_project_version_defaults_to_repository() -> None:
-    assert project_version() == "0.1.0"
 
 
 @pytest.mark.parametrize(

@@ -8,7 +8,7 @@ Use short sentences. Use active voice. Use one instruction per sentence.
 
 This repository exports RF-DETR detection models to ONNX.
 It publishes fp32 and fp16 artifacts.
-It writes model reports and benchmark reports.
+It writes benchmark reports, model reports, run summaries, and a family overview.
 It writes one model sidecar for the family.
 
 The main entry point is `export_all.py`.
@@ -98,11 +98,14 @@ uv run python export_all.py --render-reports
 ```
 
 Use `--limit N` only for a debug run.
-The report records the limit.
-Use `--force` only to replace artifacts or regenerate model reports.
+A debug run writes no model reports.
+Use `--force` only to replace artifacts.
+`--force` moves the old model reports to `superseded/`.
 
-If `exports/` contains legacy artifacts, back up the reports first.
-Then do a full re-export with `--force`.
+`--fp16` also exports fp32, because fp32 is the parent of fp16.
+
+If `exports/` contains reports from before schema version 3, back up `exports/` first.
+Then delete the old reports and do a full re-export with `--force`.
 Do not use `--benchmark-only` on legacy artifacts.
 The command does not validate the input contract.
 
@@ -143,12 +146,11 @@ Commit source changes and test changes in one logical change.
 |---|---|
 | `export_all.py` | Thin CLI |
 | `pipeline/` | Export, accuracy, benchmark, sidecar, and report orchestration |
-| `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
-| `skellybench` (external) | Model and benchmark reports |
+| `report_core/` | Atomic I/O, hashing, timestamps, and formatting |
+| `skellybench` (external) | Report schema, scoring, HTML pages, and environment probes |
 | `onnx_runtime/` | ONNX Runtime sessions, providers, preprocessing, and decode |
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | RF-DETR identity, export, source inference, decode, sidecar, and report metadata |
-| `scripts/` | Legacy migration |
 
 ## 8. Dependency Rules
 
@@ -160,6 +162,9 @@ Commit source changes and test changes in one logical change.
 - `export_all.py` must stay a thin CLI.
 - `pipeline` may connect all packages.
 - Only `skellybench` may import `faster_coco_eval`. The exporter parses annotations with `json`.
+- Only `skellybench.probes` may detect hardware, library versions, or containers.
+  The probe files use the standard library only and do not import each other.
+- `pipeline/devices.py` maps an execution provider to a probed device. It does not detect hardware.
 
 Do not add an import that breaks these rules.
 
@@ -168,12 +173,13 @@ Do not add an import that breaks these rules.
 Read the contract before you change a module.
 
 - `pipeline/ARTIFACT_CONTRACT.md`
+- `pipeline/REPORT_CONTRACT.md`
 - `rf_detr/ACCURACY_CONTRACT.md`
 - `rf_detr/DECODE_RULES.md`
 - `onnx_runtime/DECODE_RULES.md`
 - `onnx_convert/FP16_CONTRACT.md`
-- `skellybench` model report contract:
-  https://github.com/domisjustanumber/skellybench/blob/main/src/skellybench/model_reports/MODEL_REPORT_CONTRACT.md
+- `skellybench` report contract:
+  https://github.com/domisjustanumber/skellybench/blob/main/src/skellybench/REPORT_CONTRACT.md
 - `skellybench` documentation:
   https://github.com/domisjustanumber/skellybench
 - skellytracker model sidecar spec:
@@ -206,6 +212,8 @@ These files are part of the repository instructions.
 ## 10. Project Rules
 
 - Write only the spec sidecar `rfdetr.yaml` and its `coco91.yaml` fragment.
+- Do not overwrite a JSON report. JSON reports are written once.
+- Do not add a report that only exists as JSON in the `exports/` root. Run summaries and the family overview are HTML only.
 - Do not add per-artifact sidecars.
 - Do not restore the old `rfdetr_*` modules.
 - Do not add int8 export. The project rejected int8.

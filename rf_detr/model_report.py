@@ -1,234 +1,235 @@
-"""RF-DETR-specific data for the generic model-report package."""
+"""RF-DETR data for skellybench reports.
+
+This module builds plain dictionaries: the ``subject`` of a benchmark, the ``model`` block of a
+model report, and the creation steps and source of each artifact. It does not import skellybench.
+"""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from datetime import datetime
-from pathlib import Path
+from collections.abc import Mapping, Sequence
 from typing import Any
 
-from report_core import describe_file, project_version
-
-from skellybench import (
-    ModelReportIdentity,
-    build_model_report,
-    detect_hardware,
-    detect_libraries,
-)
-
 from .identity import (
+    FAMILY_MODEL_ID,
     RfdetrModelIdentity,
     checkpoint_provenance,
     onnx_model_id,
     source_library_version,
-    source_model_id,
 )
 
-DEFAULT_TRACKED_PACKAGES: tuple[str, ...] = (
-    "rfdetr",
-    "onnx",
-    "onnxruntime",
-    "onnxruntime-gpu",
-    "onnxconverter-common",
-    "numpy",
-    "torch",
-    "torchvision",
-    "pillow",
-)
+TASK = "object-detection"
+CHECKPOINT_FORMAT = "pytorch_checkpoint"
+ONNX_FORMAT = "onnx"
 
 
-def onnx_model_metadata(
-    identity: RfdetrModelIdentity,
-    *,
-    batch_size: int,
-    precision: str,
-    artifact_path: str | Path,
-    source_fp32_sha256: str | None = None,
-) -> dict[str, Any]:
-    """Build the ``model`` section for an exported ONNX artifact."""
-    description = describe_file(artifact_path)
-    artifact = {
-        "filename": description["filename"],
-        "sha256": description["sha256"],
-        "size_bytes": description["size_bytes"],
-        "filesize_human": description["filesize_human"],
-    }
-    if source_fp32_sha256:
-        artifact["source_fp32_sha256"] = source_fp32_sha256
+def artifact_block(filename: str, sha256: str, size_bytes: int | None) -> dict[str, Any]:
+    return {"filename": filename, "sha256": sha256, "size_bytes": size_bytes}
+
+
+def input_block(identity: RfdetrModelIdentity) -> dict[str, int]:
+    """The input image size, which is all a report needs about the input."""
+    height, width = identity.target_hw
+    return {"width": width, "height": height}
+
+
+def variant_block(identity: RfdetrModelIdentity, *, precision: str, batch_size: int | None) -> dict[str, Any]:
+    """The ``model.variant`` block that the family overview groups by."""
     return {
-        "model_id": identity.model_id,
-        "runtime": "onnx",
+        "family": FAMILY_MODEL_ID,
+        "size": identity.size_key,
+        "size_rank": identity.size_rank,
         "precision": precision,
         "batch_size": batch_size,
-        "input_signature": identity.source_input_signature(batch_size),
-        "artifact": artifact,
-        "metadata": {
-            "resolution": identity.resolution,
-            "num_queries": identity.num_queries,
-            "num_select": identity.num_select,
-            "decode_background_id": identity.decode_background,
-        },
     }
 
 
-def source_model_metadata(
+def decode_block(identity: RfdetrModelIdentity) -> dict[str, Any]:
+    return {
+        "num_queries": identity.num_queries,
+        "num_select": identity.num_select,
+        "num_classes": identity.num_classes,
+        "num_class_logits": identity.num_class_logits,
+        "background_id": identity.decode_background,
+    }
+
+
+def onnx_subject(
     identity: RfdetrModelIdentity,
     *,
     batch_size: int,
-    checkpoint_path: str | Path | None = None,
+    precision: str,
+    artifact: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Build the ``model`` section for a source checkpoint at one batch."""
-    artifact: dict[str, Any] = {"filename": identity.weights}
-    if checkpoint_path is not None:
-        description = describe_file(checkpoint_path)
-        artifact.update(
-            {
-                "sha256": description["sha256"],
-                "size_bytes": description["size_bytes"],
-                "filesize_human": description["filesize_human"],
-            }
-        )
+    """The benchmark ``subject`` for a published ONNX artifact."""
+    stem = onnx_model_id(identity, batch_size, precision)
     return {
+        "subject_id": stem,
+        "model_report_id": stem,
         "model_id": identity.model_id,
-        "runtime": "rfdetr",
+        "format": ONNX_FORMAT,
+        "precision": precision,
+        "batch_size": batch_size,
+        "batch_agnostic": False,
+        "artifact": dict(artifact),
+        "input": input_block(identity),
+    }
+
+
+def source_subject(identity: RfdetrModelIdentity, *, batch_size: int, checkpoint: Mapping[str, Any]) -> dict[str, Any]:
+    """The benchmark ``subject`` for the source checkpoint at one batch size."""
+    return {
+        "subject_id": identity.source_subject,
+        "model_report_id": identity.source_subject,
+        "model_id": identity.model_id,
+        "format": CHECKPOINT_FORMAT,
         "precision": "fp32",
         "batch_size": batch_size,
-        "input_signature": identity.source_input_signature(batch_size),
-        "artifact": artifact,
-        "metadata": {
-            "resolution": identity.resolution,
-            "num_queries": identity.num_queries,
-            "num_select": identity.num_select,
-            "decode_background_id": identity.decode_background,
-        },
+        "batch_agnostic": True,
+        "artifact": dict(checkpoint),
+        "input": input_block(identity),
     }
 
 
-def rfdetr_provenance(
+def onnx_model_block(
     identity: RfdetrModelIdentity,
     *,
-    origin: str,
-    command: Mapping[str, Any] | None = None,
-    config: Mapping[str, Any] | None = None,
-    tools: Mapping[str, Any] | None = None,
+    batch_size: int,
+    precision: str,
+    artifact: Mapping[str, Any],
+    outputs: Sequence[Mapping[str, Any]],
 ) -> dict[str, Any]:
-    """Build provenance with upstream checkpoint URL + md5, never a local path."""
-    tool_versions = {
-        "rfdetr": source_library_version(),
-        "exporter": project_version(),
-    }
-    tool_versions.update(dict(tools or {}))
+    """The ``model`` block of an ONNX model report."""
     return {
-        "origin": origin,
-        "source": checkpoint_provenance(identity),
-        "tools": tool_versions,
-        "command": dict(command or {}),
-        "config": {
-            "model_id": identity.model_id,
-            "resolution": identity.resolution,
-            "num_classes": identity.num_classes,
-            "num_class_logits": identity.num_class_logits,
-            **dict(config or {}),
-        },
+        "model_id": identity.model_id,
+        "display_name": identity.display_name,
+        "task": TASK,
+        "format": ONNX_FORMAT,
+        "precision": precision,
+        "batch_size": batch_size,
+        "variant": variant_block(identity, precision=precision, batch_size=batch_size),
+        "input": input_block(identity),
+        "outputs": [dict(output) for output in outputs],
+        "artifact": dict(artifact),
+        "decode": decode_block(identity),
     }
 
 
-def build_onnx_model_report(
+def source_model_block(identity: RfdetrModelIdentity, *, checkpoint: Mapping[str, Any]) -> dict[str, Any]:
+    """The ``model`` block of a source checkpoint report. A checkpoint has no fixed batch size."""
+    return {
+        "model_id": identity.model_id,
+        "display_name": identity.display_name,
+        "task": TASK,
+        "format": CHECKPOINT_FORMAT,
+        "precision": "fp32",
+        "batch_size": None,
+        "variant": variant_block(identity, precision="fp32", batch_size=None),
+        "input": input_block(identity),
+        "outputs": [],
+        "artifact": dict(checkpoint),
+        "decode": decode_block(identity),
+    }
+
+
+def checkpoint_source(identity: RfdetrModelIdentity, *, sha256: str) -> dict[str, Any]:
+    """The lineage root: upstream URL and MD5 from rfdetr, plus the SHA-256 of the downloaded file."""
+    provenance = checkpoint_provenance(identity)
+    return {
+        "kind": "checkpoint",
+        "filename": provenance["filename"],
+        "url": provenance["url"],
+        "md5": provenance["md5"],
+        "sha256": sha256,
+    }
+
+
+def download_step(identity: RfdetrModelIdentity, *, sha256: str) -> dict[str, Any]:
+    provenance = checkpoint_provenance(identity)
+    return {
+        "step": "download",
+        "tool": "rfdetr",
+        "version": source_library_version(),
+        "params": {"url": provenance["url"], "md5": provenance["md5"]},
+        "output_sha256": sha256,
+    }
+
+
+def export_step(
     identity: RfdetrModelIdentity,
     *,
     batch_size: int,
-    precision: str,
-    artifact_path: str | Path,
-    accuracy: Mapping[str, Any] | None = None,
-    performance: Mapping[str, Any] | None = None,
-    source_fp32_sha256: str | None = None,
-    command: Mapping[str, Any] | None = None,
-    config: Mapping[str, Any] | None = None,
-    environment: Mapping[str, Any] | None = None,
-    generated_at: datetime | str | None = None,
+    params: Mapping[str, Any],
+    checkpoint_sha256: str,
+    raw_sha256: str,
 ) -> dict[str, Any]:
-    """Build a validated model report for one exported ONNX artifact."""
-    return build_model_report(
-        report_id=onnx_model_id(identity, batch_size, precision),
-        model=onnx_model_metadata(
-            identity,
-            batch_size=batch_size,
-            precision=precision,
-            artifact_path=artifact_path,
-            source_fp32_sha256=source_fp32_sha256,
-        ),
-        provenance=rfdetr_provenance(identity, origin="onnx_model", command=command, config=config),
-        accuracy=accuracy,
-        performance=performance,
-        environment=dict(environment)
-        if environment is not None
-        else {
-            "hardware": detect_hardware(),
-            "libraries": detect_libraries(DEFAULT_TRACKED_PACKAGES),
-        },
-        generated_at=generated_at,
-    )
+    """``model.export()`` from the checkpoint to the raw fp32 graph."""
+    return {
+        "step": "export",
+        "tool": "rfdetr",
+        "version": source_library_version(),
+        "params": {"class": identity.class_name, "batch_size": batch_size, **dict(params)},
+        "input_sha256": checkpoint_sha256,
+        "output_sha256": raw_sha256,
+    }
 
 
-def build_source_model_report(
-    identity: RfdetrModelIdentity,
+def publish_step(*, sha256: str) -> dict[str, Any]:
+    """The byte-identical copy of the raw export to the published fp32 path."""
+    return {
+        "step": "publish_fp32",
+        "tool": "roboflow-exporter",
+        "params": {"byte_identical": True},
+        "output_sha256": sha256,
+    }
+
+
+def fp16_step(
     *,
-    batch_size: int,
-    checkpoint_path: str | Path | None = None,
-    accuracy: Mapping[str, Any] | None = None,
-    performance: Mapping[str, Any] | None = None,
-    command: Mapping[str, Any] | None = None,
-    config: Mapping[str, Any] | None = None,
-    environment: Mapping[str, Any] | None = None,
-    generated_at: datetime | str | None = None,
+    tool_version: str | None,
+    params: Mapping[str, Any],
+    repairs: Mapping[str, int],
+    parent_sha256: str,
+    output_sha256: str,
 ) -> dict[str, Any]:
-    """Build a validated model report for the source checkpoint at one batch."""
-    return build_model_report(
-        report_id=source_model_id(identity, batch_size),
-        model=source_model_metadata(
-            identity,
-            batch_size=batch_size,
-            checkpoint_path=checkpoint_path,
-        ),
-        provenance=rfdetr_provenance(identity, origin="python_model", command=command, config=config),
-        accuracy=accuracy,
-        performance=performance,
-        environment=dict(environment)
-        if environment is not None
-        else {
-            "hardware": detect_hardware(),
-            "libraries": detect_libraries(DEFAULT_TRACKED_PACKAGES),
-        },
-        generated_at=generated_at,
-    )
+    """The fp32 -> fp16 conversion of the published fp32 artifact."""
+    return {
+        "step": "fp16_convert",
+        "tool": "onnxconverter-common",
+        "version": tool_version,
+        "params": dict(params),
+        "repairs": dict(repairs),
+        "input_sha256": parent_sha256,
+        "output_sha256": output_sha256,
+    }
 
 
-def model_report_identity(
-    identity: RfdetrModelIdentity,
-    *,
-    batch_size: int,
-    precision: str,
-    artifact_sha256: str | None = None,
-    source_fp32_sha256: str | None = None,
-) -> ModelReportIdentity:
-    """Create the identity used by the generate-once gate."""
-    return ModelReportIdentity(
-        report_id=onnx_model_id(identity, batch_size, precision),
-        model_id=identity.model_id,
-        runtime="onnx",
-        precision=precision,
-        batch_size=batch_size,
-        artifact_sha256=artifact_sha256,
-        source_fp32_sha256=source_fp32_sha256,
-    )
+def accuracy_evaluation(identity: RfdetrModelIdentity) -> dict[str, Any]:
+    """The evaluation settings from ``rf_detr/ACCURACY_CONTRACT.md``."""
+    return {
+        "iou_type": "bbox",
+        "max_dets": 100,
+        "score_threshold": 0.0,
+        "num_select": identity.num_select,
+        "background": identity.decode_background,
+        "box_format": "cxcywh",
+    }
 
 
 __all__ = [
-    "DEFAULT_TRACKED_PACKAGES",
-    "build_onnx_model_report",
-    "build_source_model_report",
-    "model_report_identity",
-    "onnx_model_metadata",
-    "rfdetr_provenance",
-    "source_model_metadata",
+    "CHECKPOINT_FORMAT",
+    "ONNX_FORMAT",
+    "accuracy_evaluation",
+    "artifact_block",
+    "checkpoint_source",
+    "decode_block",
+    "download_step",
+    "export_step",
+    "fp16_step",
+    "input_block",
+    "onnx_model_block",
+    "onnx_subject",
+    "publish_step",
+    "source_model_block",
+    "source_subject",
+    "variant_block",
 ]

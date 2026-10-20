@@ -100,74 +100,7 @@ def run_passes(
     }
 
 
-def build_record(
-    timing: Mapping[str, Any],
-    *,
-    provider: str,
-    provider_label: str,
-    ep_name: str,
-    mode: str,
-    scenario: str,
-    timing_scope: str,
-    hardware_id: str,
-    environment_id: str,
-    artifact_sha256: str,
-    protocol_id: str,
-    comparison_key: str | None = None,
-    device: Mapping[str, Any] | None = None,
-    session: Mapping[str, Any] | None = None,
-    provider_options: Mapping[str, Any] | None = None,
-    ep_package: Mapping[str, Any] | None = None,
-    ep_plugin: Mapping[str, Any] | None = None,
-    input_signature_id: str | None = None,
-) -> dict[str, Any]:
-    """Combine a timing result with provider/session metadata into a report record."""
-    record: dict[str, Any] = {
-        "record_id": f"{provider}/{mode}/{hardware_id}",
-        "status": "measured",
-        "provider": provider,
-        "provider_label": provider_label,
-        "ep_name": ep_name,
-        "mode": mode,
-        "scenario": scenario,
-        "timing_scope": timing_scope,
-        "hardware_id": hardware_id,
-        "environment_id": environment_id,
-        "artifact_sha256": artifact_sha256,
-        "protocol_id": protocol_id,
-        "timing": dict(timing),
-        "stale": False,
-    }
-    if comparison_key:
-        record["comparison_key"] = comparison_key
-    if device is not None:
-        record["device"] = dict(device)
-    if session is not None:
-        record["session"] = dict(session)
-    if provider_options is not None:
-        record["provider_options"] = dict(provider_options)
-    if ep_package is not None:
-        record["ep_package"] = dict(ep_package)
-    if ep_plugin is not None:
-        record["ep_plugin"] = dict(ep_plugin)
-    if input_signature_id is not None:
-        record["input_signature_id"] = input_signature_id
-    return record
-
-
-def unavailable_record(
-    *,
-    provider: str,
-    reason: str,
-    mode: str | None = None,
-) -> dict[str, Any]:
-    """Create an unavailable-provider entry."""
-    return {"provider": provider, "mode": mode, "reason": reason}
-
-
 __all__ = [
     "DEFAULT_PROTOCOL",
-    "build_record",
     "run_passes",
-    "unavailable_record",
 ]

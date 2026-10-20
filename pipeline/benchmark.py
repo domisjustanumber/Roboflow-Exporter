@@ -1,8 +1,10 @@
-"""Throughput benchmark orchestration on top of onnx_runtime and skellybench."""
+"""Performance benchmarks: one report per artifact and execution provider."""
 
 from __future__ import annotations
 
 import gc
+import hashlib
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,35 +14,29 @@ import numpy as np
 from PIL import Image
 
 from onnx_runtime.preprocess import preprocess_batch
-from onnx_runtime.providers import (
-    provider_spec,
-    resolve_provider,
-    sanitize_provider_options,
-)
+from onnx_runtime.providers import resolve_provider
 from onnx_runtime.session import SessionBundle, create_session
-from onnx_runtime.throughput import build_record, run_passes, unavailable_record
-from rf_detr.identity import RfdetrModelIdentity
-from skellybench import (
-    THROUGHPUT_SCENARIO,
-    BenchmarkProtocol,
-    benchmark_report_paths,
-    build_benchmark_report,
-    comparison_key,
-    input_signature_id,
-    write_benchmark_report,
-)
+from onnx_runtime.throughput import run_passes
+from rf_detr.model_report import onnx_subject
+from skellybench import PerformanceProtocol, build_benchmark_report, write_benchmark_report
 
-from .metadata import benchmark_model_metadata, ep_report_metadata, model_report_link
-from .run_context import finish_run_context, hardware_environment_ids
+from .artifacts import ArtifactInfo
+from .devices import ort_execution
+from .run_context import RunContext
+
+LOGGER = logging.getLogger("rfdetr_exporter")
 
 
 @dataclass(frozen=True)
-class BenchmarkRun:
-    """One benchmark report written by the orchestrator."""
+class PerformanceResult:
+    """One performance benchmark report written by this run."""
 
-    report: dict[str, Any]
-    path: Path
-    run_id: str
+    subject_id: str
+    report_id: str
+    json_path: Path
+    provider: str
+    status: str
+    reason: str | None = None
 
 
 def select_images(paths: Sequence[Path], count: int) -> list[Path]:
@@ -76,6 +72,19 @@ def load_benchmark_batches(
     return batches
 
 
+def performance_dataset(all_paths: Sequence[Path], selected: Sequence[Path], used: int) -> dict[str, Any]:
+    names = "\n".join(path.name for path in selected[:used])
+    return {
+        "name": "coco-val2017",
+        "annotation_sha256": None,
+        "image_list_sha256": hashlib.sha256(names.encode("utf-8")).hexdigest(),
+        "images_available": len(all_paths),
+        "images_used": used,
+        "selection": f"stride sample of {len(selected)}",
+        "limit": None,
+    }
+
+
 def _device_runner(ort: Any, bundle: SessionBundle, batches: Sequence[np.ndarray]) -> Callable[[int], None]:
     outputs = list(bundle.session.get_outputs())
     static_shapes = all(
@@ -105,81 +114,90 @@ def _device_runner(ort: Any, bundle: SessionBundle, batches: Sequence[np.ndarray
     return runner
 
 
-def run_benchmark(
-    identity: RfdetrModelIdentity,
+def _write(
+    ctx: RunContext,
+    family_dir: Path,
     *,
-    artifact_path: str | Path,
-    batch_size: int,
-    precision: str,
+    subject: Mapping[str, Any],
+    execution: Mapping[str, Any],
+    status: str,
+    provider: str,
+    dataset: Mapping[str, Any] | None = None,
+    protocol: Mapping[str, Any] | None = None,
+    performance: Mapping[str, Any] | None = None,
+    reason: str | None = None,
+) -> PerformanceResult:
+    report = build_benchmark_report(
+        benchmark_type="performance",
+        status=status,
+        execution=execution,
+        subject=subject,
+        dataset=dataset,
+        protocol=protocol,
+        performance=performance,
+        reason=reason,
+        **ctx.blocks,
+    )
+    path = write_benchmark_report(family_dir, report).json
+    return PerformanceResult(str(subject["subject_id"]), report["report_id"], path, provider, status, reason)
+
+
+def run_benchmark(
+    info: ArtifactInfo,
+    *,
+    ctx: RunContext,
+    family_dir: Path,
     image_paths: Sequence[Path],
-    run: Mapping[str, Any],
-    run_id: str,
     providers: Sequence[str],
     modes: Sequence[str],
-    protocol: BenchmarkProtocol,
+    protocol: PerformanceProtocol,
     plugin_paths: Mapping[str, str] | None = None,
     cache_root: str | Path | None = None,
     ort_module: Any | None = None,
-) -> BenchmarkRun:
-    """Run requested providers/modes and write one throughput report beside the artifact."""
-    artifact = Path(artifact_path)
-    model = benchmark_model_metadata(
-        identity,
-        artifact_path=artifact,
-        batch_size=batch_size,
-        precision=precision,
-    )
-    model_signature = identity.source_input_signature(batch_size)
-    protocol_block = protocol.payload(signature_id=input_signature_id(model_signature))
-    hardware_id, environment_id = hardware_environment_ids(dict(run))
+) -> list[PerformanceResult]:
+    """Benchmark one artifact on each provider. Write one report per provider, also when unavailable."""
+    identity = info.spec.identity
+    batch_size = info.spec.batch_size
+    subject = onnx_subject(identity, batch_size=batch_size, precision=info.spec.precision, artifact=info.artifact)
     selected = select_images(image_paths, int(protocol.images))
     batches = load_benchmark_batches(
-        selected,
-        batch_size=batch_size,
-        height=identity.resolution,
-        width=identity.resolution,
+        selected, batch_size=batch_size, height=identity.resolution, width=identity.resolution
     )
-    batch_rows = batch_size
-    artifact_sha = str(model["artifact"]["sha256"])
-    report_paths = benchmark_report_paths(artifact.parent, artifact, run_id)
-    if report_paths[0].exists() or report_paths[1].exists():
-        raise FileExistsError(
-            f"benchmark report already exists for run_id {run_id!r}: {report_paths[0]}"
-        )
-    records: list[dict[str, Any]] = []
-    unavailable: list[dict[str, Any]] = []
+    dataset = performance_dataset(image_paths, selected, len(batches) * batch_size)
+    protocol_block = protocol.block(batch_size=batch_size)
+    ort = ort_module
+    if ort is None:
+        import onnxruntime as ort
 
+    results: list[PerformanceResult] = []
     for provider_key in providers:
-        spec = provider_spec(provider_key)
-        resolution = resolve_provider(
-            provider_key, plugin_paths=plugin_paths, ort_module=ort_module
-        )
+        resolution = resolve_provider(provider_key, plugin_paths=plugin_paths, ort_module=ort)
         if not resolution.available:
-            unavailable.append(unavailable_record(provider=provider_key, reason=resolution.reason))
+            execution = _bare_execution(ctx, provider_key, ort)
+            results.append(_write(ctx, family_dir, subject=subject, execution=execution, status="unavailable",
+                                  provider=provider_key, reason=resolution.reason))
             continue
+        records: list[dict[str, Any]] = []
+        unavailable: list[dict[str, Any]] = []
+        execution = None
         for mode in modes:
             bundle: SessionBundle | None = None
-            runner: Callable[[int], Any] | None = None
             try:
                 bundle = create_session(
-                    artifact,
+                    info.path,
                     provider=provider_key,
                     device_id=0,
                     cpu_threads=protocol.cpu_threads,
-                    precision=precision,
+                    precision=info.spec.precision,
                     batch_size=batch_size,
                     plugin_paths=plugin_paths,
                     resolution=resolution,
                     cache_root=cache_root,
-                    ort_module=ort_module,
+                    ort_module=ort,
                     run_first_inference=True,
                     strict=True,
                 )
                 if mode == "device":
-                    if ort_module is None:
-                        import onnxruntime as ort
-                    else:
-                        ort = ort_module
                     runner = _device_runner(ort, bundle, batches)
                 else:
                     runner = lambda index, bundle=bundle: bundle.session.run(
@@ -188,114 +206,65 @@ def run_benchmark(
                 timing = run_passes(
                     runner,
                     batch_count=len(batches),
-                    batch_rows=batch_rows,
-                    protocol={
-                        "warmup_passes": protocol.warmup_passes,
-                        "passes": protocol.passes,
-                        "min_pass_seconds": protocol.min_pass_seconds,
-                        "max_pass_seconds": protocol.max_pass_seconds,
-                    },
+                    batch_rows=batch_size,
+                    protocol=protocol.as_dict(),
                 )
-                key = comparison_key(
-                    artifact_sha256=artifact_sha,
-                    hardware_id=hardware_id,
-                    environment_id=environment_id,
-                    protocol_id=str(protocol_block["protocol_id"]),
-                    provider=provider_key,
-                    mode=mode,
+                if execution is None:
+                    execution = ort_execution(ctx.host, provider_key, bundle=bundle, device_id=0, ort_module=ort)
+                records.append(
+                    {
+                        "mode": mode,
+                        "timing_scope": protocol.timing_scope,
+                        "timing": timing,
+                        "session": {
+                            "create_ms": round(bundle.create_ms, 3),
+                            "first_inference_ms": (
+                                round(bundle.first_inference_ms, 3) if bundle.first_inference_ms is not None else None
+                            ),
+                            "providers": list(bundle.providers),
+                        },
+                    }
                 )
-                ep_package, ep_plugin = ep_report_metadata(provider_key, bundle)
-                record = build_record(
-                    timing,
-                    provider=provider_key,
-                    provider_label=spec.label,
-                    ep_name=bundle.ep_name,
-                    mode=mode,
-                    scenario=THROUGHPUT_SCENARIO,
-                    timing_scope=protocol.timing_scope,
-                    hardware_id=hardware_id,
-                    environment_id=environment_id,
-                    artifact_sha256=artifact_sha,
-                    protocol_id=str(protocol_block["protocol_id"]),
-                    comparison_key=key,
-                    device={
-                        "type": "gpu" if provider_key in {"cuda", "tensorrt_rtx"} else "cpu",
-                        "index": 0 if provider_key in {"cuda", "tensorrt_rtx"} else None,
-                    },
-                    session={
-                        "create_ms": round(bundle.create_ms, 3),
-                        "first_inference_ms": (
-                            round(bundle.first_inference_ms, 3)
-                            if bundle.first_inference_ms is not None
-                            else None
-                        ),
-                        "providers": bundle.providers,
-                    },
-                    provider_options=sanitize_provider_options(bundle.provider_options),
-                    ep_package=ep_package,
-                    ep_plugin=ep_plugin,
-                    input_signature_id=model["input_signature_id"],
-                )
-                if provider_key in {"cuda", "tensorrt_rtx"} and (run.get("hardware") or {}).get("gpus"):
-                    record["device"] = (run["hardware"]["gpus"] or [None])[0]
-                records.append(record)
             except Exception as exc:
-                unavailable.append(
-                    unavailable_record(
-                        provider=provider_key,
-                        mode=mode,
-                        reason=f"{type(exc).__name__}: {exc}",
-                    )
-                )
+                unavailable.append({"mode": mode, "reason": f"{type(exc).__name__}: {exc}"})
             finally:
                 runner = None
-                if bundle is not None:
-                    bundle = None
+                bundle = None
                 gc.collect()
-
-    performance = {
-        "scenario": THROUGHPUT_SCENARIO,
-        "protocol": protocol_block,
-        "records": records,
-        "unavailable": unavailable,
-    }
-    model_report_paths = _model_report_link(identity, artifact, batch_size, precision)
-    report = build_benchmark_report(
-        run=dict(run),
-        model=model,
-        performance=performance,
-        model_report=model_report_paths,
-        generated_at=run.get("finished_at") or run.get("started_at"),
-    )
-    paths = report_paths
-    write_benchmark_report(paths, report)
-    return BenchmarkRun(report=report, path=paths[0], run_id=run_id)
+        if execution is None:
+            execution = _bare_execution(ctx, provider_key, ort)
+        if records:
+            results.append(_write(
+                ctx, family_dir, subject=subject, execution=execution, status="measured", provider=provider_key,
+                dataset=dataset, protocol=protocol_block,
+                performance={"records": records, "unavailable": unavailable},
+            ))
+        else:
+            reason = "; ".join(f"{item['mode']}: {item['reason']}" for item in unavailable) or "no mode ran"
+            results.append(_write(ctx, family_dir, subject=subject, execution=execution, status="error",
+                                  provider=provider_key, reason=reason))
+    return results
 
 
-def _model_report_link(
-    identity: RfdetrModelIdentity,
-    artifact: Path,
-    batch_size: int,
-    precision: str,
-) -> dict[str, Any]:
-    from skellybench import model_report_paths
+def _bare_execution(ctx: RunContext, provider_key: str, ort: Any) -> dict[str, Any]:
+    """An execution block without a session: the device only, when the mapping works."""
+    try:
+        return ort_execution(ctx.host, provider_key, bundle=None, device_id=0, ort_module=ort, libraries={})
+    except Exception:
+        from onnx_runtime.providers import provider_spec
+        from skellybench import blocks, ep_slug
 
-    from rf_detr.identity import onnx_model_id
+        spec = provider_spec(provider_key)
+        return blocks.build_execution(
+            host=ctx.host,
+            runtime="onnxruntime",
+            runtime_version=getattr(ort, "__version__", None),
+            provider_key=provider_key,
+            provider_slug=ep_slug(provider_key),
+            provider_label=spec.label,
+            ep_name=spec.ep_name,
+            device_kind="gpu" if provider_key != "cpu" else "cpu",
+        )
 
-    report_id = onnx_model_id(identity, batch_size, precision)
-    paths = model_report_paths(artifact)
-    return model_report_link(report_id=report_id, filename=paths.json_path.name)
 
-
-def finished_run(run: Mapping[str, Any]) -> dict[str, Any]:
-    """Return a run context with a finish timestamp."""
-    return finish_run_context(dict(run))
-
-
-__all__ = [
-    "BenchmarkRun",
-    "finished_run",
-    "load_benchmark_batches",
-    "run_benchmark",
-    "select_images",
-]
+__all__ = ["PerformanceResult", "load_benchmark_batches", "run_benchmark", "select_images"]

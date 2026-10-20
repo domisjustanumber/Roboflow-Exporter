@@ -43,7 +43,7 @@ from .providers import (
     unregister_provider,
 )
 from .session import SessionBundle, create_session
-from .throughput import DEFAULT_PROTOCOL, build_record, run_passes, unavailable_record
+from .throughput import DEFAULT_PROTOCOL, run_passes
 
 __all__ = [
     "DEFAULT_NUM_SELECT",
@@ -58,7 +58,6 @@ __all__ = [
     "SessionBundle",
     "assert_fixed_batch",
     "assert_fixed_batch_model",
-    "build_record",
     "convert_rfdetr_coco",
     "create_session",
     "describe_model",
@@ -83,6 +82,5 @@ __all__ = [
     "sanitize_provider_options",
     "run_raw",
     "tensor_inputs",
-    "unavailable_record",
     "unregister_provider",
 ]

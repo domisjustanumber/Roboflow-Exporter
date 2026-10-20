@@ -3,6 +3,8 @@
 The writer scans the family directory for published artifacts.
 It loads each graph once and validates the graph against the artifact contract.
 It lists only the artifacts that pass.
+It also leaves out an artifact when its accuracy comparison failed, or when the comparison of an
+ancestor failed. The caller passes these artifacts in ``blocked``.
 A partial run therefore keeps the sizes and batches that are already on disk.
 """
 
@@ -10,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 import onnx
@@ -65,8 +68,17 @@ def inspect_artifact(path: Path, *, size_key: str, batch_size: int, precision: s
     )
 
 
-def discover_artifacts(exports_root: str | Path) -> list[SidecarArtifact]:
-    """Return every contract-valid artifact in the family directory."""
+def discover_artifacts(
+    exports_root: str | Path,
+    *,
+    blocked: Mapping[str, str] | None = None,
+) -> list[SidecarArtifact]:
+    """Return every contract-valid artifact in the family directory.
+
+    Args:
+        blocked: ``{artifact filename: reason}`` to leave out, for example artifacts whose accuracy
+            comparison (or an ancestor's) failed.
+    """
     directory = family_dir(exports_root)
     if not directory.is_dir():
         return []
@@ -74,6 +86,9 @@ def discover_artifacts(exports_root: str | Path) -> list[SidecarArtifact]:
     for path in sorted(directory.iterdir()):
         match = _ARTIFACT_NAME.fullmatch(path.name)
         if match is None or not path.is_file() or path.stat().st_size == 0:
+            continue
+        if blocked and path.name in blocked:
+            LOGGER.warning("sidecar skips %s: %s", path.name, blocked[path.name])
             continue
         try:
             found.append(
@@ -89,9 +104,13 @@ def discover_artifacts(exports_root: str | Path) -> list[SidecarArtifact]:
     return found
 
 
-def write_family_sidecar(exports_root: str | Path) -> Path | None:
+def write_family_sidecar(
+    exports_root: str | Path,
+    *,
+    blocked: Mapping[str, str] | None = None,
+) -> Path | None:
     """Write ``rfdetr.yaml`` and its class-id fragment. Return ``None`` when no artifact is valid."""
-    artifacts = discover_artifacts(exports_root)
+    artifacts = discover_artifacts(exports_root, blocked=blocked)
     if not artifacts:
         LOGGER.warning("sidecar not written: no valid artifacts in %s", family_dir(exports_root))
         return None

@@ -1,300 +1,245 @@
-"""Model-report and report-lifecycle orchestration."""
+"""Model reports, lineage checks, sidecar gating, and HTML rebuilds."""
 
 from __future__ import annotations
 
-import shutil
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+import logging
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
+from rf_detr.identity import RfdetrModelIdentity
+from rf_detr.model_report import (
+    CHECKPOINT_FORMAT,
+    ONNX_FORMAT,
+    checkpoint_source,
+    download_step,
+    onnx_model_block,
+    source_model_block,
+)
 from skellybench import (
-    ModelReportIdentity,
-    ModelReportPaths,
-    ModelReportWriteResult,
-    ensure_model_report,
-    model_report_paths,
-    rewrite_model_report_html,
-    write_model_overview,
+    DEFAULT_FAIL_AP,
+    DEFAULT_WARN_AP,
+    accuracy_entry,
+    build_model_report,
+    compare_metrics,
+    read_model_report,
+    scan_family,
+    supersede_model_report,
+    write_model_report,
 )
-from report_core import read_json, sha256_file
-from rf_detr.identity import (
-    RfdetrModelIdentity,
-    checkpoint_provenance,
-    export_dir,
-    onnx_model_id,
-    source_model_id,
-)
-from rf_detr.model_report import build_onnx_model_report, build_source_model_report
-from skellybench import (
-    benchmark_report_paths,
-    build_benchmark_report,
-    rewrite_benchmark_report_html,
-    rewrite_summary_html,
-    write_benchmark_report,
-    write_index,
-    write_run_summary,
-)
+from skellybench.render import rebuild_all
 
-from .metadata import benchmark_model_metadata, model_report_link, snapshot_entry
+from .accuracy import AccuracyResult
+from .artifacts import ArtifactInfo, CheckpointInfo, graph_outputs
+from .run_context import RunContext
+
+LOGGER = logging.getLogger("rfdetr_exporter")
 
 
-def _run_environment(run: Mapping[str, Any]) -> dict[str, Any] | None:
-    hardware = run.get("hardware")
-    libraries = run.get("libraries")
-    if not isinstance(hardware, Mapping) or not isinstance(libraries, Mapping):
+class LineageError(RuntimeError):
+    """A reused artifact or checkpoint no longer matches its model report."""
+
+
+def _creation(ctx: RunContext, *, identity: RfdetrModelIdentity, checkpoint: CheckpointInfo,
+              parent: dict[str, Any] | None, steps: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    return {
+        **ctx.blocks,
+        "source": checkpoint_source(identity, sha256=checkpoint.sha256),
+        "parent": parent,
+        "config_sidecar": None,
+        "steps": [dict(step) for step in steps],
+    }
+
+
+def write_source_model_report(
+    ctx: RunContext,
+    family_dir: Path,
+    *,
+    checkpoint: CheckpointInfo,
+    result: AccuracyResult,
+) -> Path | None:
+    """Write the source checkpoint report when none exists and the accuracy was measured."""
+    identity = checkpoint.identity
+    if read_model_report(family_dir, identity.source_subject) is not None:
         return None
-    return {"hardware": dict(hardware), "libraries": dict(libraries)}
+    if result.status != "measured":
+        ctx.warn(f"model report not written for {identity.source_subject}: accuracy {result.status} ({result.reason})")
+        return None
+    report = build_model_report(
+        report_id=identity.source_subject,
+        created_run_id=ctx.run_id,
+        model=source_model_block(identity, checkpoint=checkpoint.artifact),
+        creation=_creation(ctx, identity=identity, checkpoint=checkpoint, parent=None,
+                           steps=[download_step(identity, sha256=checkpoint.sha256)]),
+        accuracy_self=accuracy_entry(family_dir, result.json_path),
+    )
+    return write_model_report(family_dir, report).json
 
 
-@dataclass(frozen=True)
-class AccuracyBenchmarkReport:
-    report: dict[str, Any]
-    path: Path
-    snapshot: dict[str, Any]
-
-
-def write_accuracy_benchmark_report(
-    identity: RfdetrModelIdentity,
+def write_onnx_model_report(
+    ctx: RunContext,
+    family_dir: Path,
     *,
-    artifact_path: str | Path,
-    batch_size: int,
-    precision: str,
-    performance: Mapping[str, Any],
-    run: Mapping[str, Any],
-) -> AccuracyBenchmarkReport:
-    """Write the accuracy run's end-to-end performance snapshot beside the artifact."""
-    artifact = Path(artifact_path)
-    run_id = str(run["run_id"])
-    model = benchmark_model_metadata(
-        identity,
-        artifact_path=artifact,
-        batch_size=batch_size,
-        precision=precision,
+    info: ArtifactInfo,
+    checkpoint: CheckpointInfo,
+    self_result: AccuracyResult | None,
+    parent_result: AccuracyResult | None,
+    warn_ap: float = DEFAULT_WARN_AP,
+    fail_ap: float = DEFAULT_FAIL_AP,
+) -> dict[str, Any] | None:
+    """Write the model report of an artifact this run created. Return it, or ``None`` with a warning."""
+    stem = info.spec.stem
+    if not info.created:
+        return None
+    for label, result in (("self", self_result), ("parent", parent_result)):
+        if result is None:
+            ctx.warn(f"model report not written for {stem}: no {label} accuracy benchmark in this run")
+            return None
+        if result.status != "measured":
+            ctx.warn(f"model report not written for {stem}: {label} accuracy {result.status} ({result.reason})")
+            return None
+    assert self_result is not None and parent_result is not None
+    identity = info.spec.identity
+    if info.spec.precision == "fp32":
+        parent = {"report_id": identity.source_subject, "format": CHECKPOINT_FORMAT,
+                  "filename": checkpoint.path.name, "sha256": checkpoint.sha256}
+    else:
+        fp32 = identity.artifact_stem(info.spec.batch_size, "fp32")
+        parent = {"report_id": fp32, "format": ONNX_FORMAT, "filename": f"{fp32}.onnx", "sha256": info.parent_sha256}
+    self_entry = accuracy_entry(family_dir, self_result.json_path)
+    parent_entry = accuracy_entry(family_dir, parent_result.json_path)
+    comparison = compare_metrics(
+        parent_entry["snapshot"]["accuracy"]["metrics"]["values"],
+        self_entry["snapshot"]["accuracy"]["metrics"]["values"],
+        warn_ap=warn_ap,
+        fail_ap=fail_ap,
     )
-    model_paths = model_report_paths(artifact)
-    link = model_report_link(
-        report_id=onnx_model_id(identity, batch_size, precision),
-        filename=model_paths.json_path.name,
-    )
-    report = build_benchmark_report(
-        run=dict(run),
-        model=model,
-        performance=dict(performance),
-        model_report=link,
-        generated_at=run.get("finished_at") or run.get("started_at"),
-    )
-    paths = benchmark_report_paths(artifact.parent, artifact, run_id)
-    if paths[0].exists() or paths[1].exists():
-        raise FileExistsError(
-            f"benchmark report already exists for run_id {run_id!r}: {paths[0]}"
-        )
-    write_benchmark_report(paths, report)
-    return AccuracyBenchmarkReport(
-        report=report,
-        path=paths[0],
-        snapshot=snapshot_entry(report, report_path=paths[0], run_id=run_id),
-    )
-
-
-def ensure_onnx_model_report(
-    identity: RfdetrModelIdentity,
-    *,
-    artifact_path: str | Path,
-    batch_size: int,
-    precision: str,
-    artifact_sha256: str,
-    source_fp32_sha256: str | None,
-    accuracy: Mapping[str, Any] | None,
-    benchmarks: Sequence[Mapping[str, Any]],
-    run: Mapping[str, Any],
-    force: bool = False,
-    require_accuracy: bool = False,
-    command: Mapping[str, Any] | None = None,
-) -> ModelReportWriteResult:
-    """Generate the model report once, unless a complete one already exists."""
-    paths = model_report_paths(artifact_path)
-    actual_sha = sha256_file(artifact_path) if Path(artifact_path).is_file() else artifact_sha256
-    identity_block = ModelReportIdentity(
-        report_id=onnx_model_id(identity, batch_size, precision),
-        model_id=identity.model_id,
-        runtime="onnx",
-        precision=precision,
-        batch_size=batch_size,
-        artifact_sha256=actual_sha,
-        source_fp32_sha256=source_fp32_sha256,
-    )
-
-    def factory() -> dict[str, Any]:
-        return build_onnx_model_report(
+    report = build_model_report(
+        report_id=stem,
+        created_run_id=ctx.run_id,
+        model=onnx_model_block(
             identity,
-            batch_size=batch_size,
-            precision=precision,
-            artifact_path=artifact_path,
-            accuracy=accuracy,
-            performance={"benchmarks": list(benchmarks)},
-            source_fp32_sha256=source_fp32_sha256,
-            command=command or run.get("command"),
-            config={"scenario": "accuracy_full_dataset" if accuracy else "none"},
-            environment=_run_environment(run),
-            generated_at=run.get("finished_at") or run.get("started_at"),
+            batch_size=info.spec.batch_size,
+            precision=info.spec.precision,
+            artifact=info.artifact,
+            outputs=graph_outputs(info.path),
+        ),
+        creation=_creation(ctx, identity=identity, checkpoint=checkpoint, parent=parent, steps=info.steps),
+        accuracy_self=self_entry,
+        accuracy_parent=parent_entry,
+        comparison=comparison,
+    )
+    write_model_report(family_dir, report)
+    if comparison["status"] == "fail":
+        ctx.warn(f"accuracy comparison failed for {stem}: delta AP {comparison['deltas']['delta_ap']:+.4f}")
+    elif comparison["status"] == "warn":
+        ctx.warn(f"accuracy comparison warning for {stem}: delta AP {comparison['deltas']['delta_ap']:+.4f}")
+    return report
+
+
+def supersede(ctx: RunContext, family_dir: Path, subjects: Iterable[str]) -> list[str]:
+    """Move the current model reports of *subjects* to ``superseded/``. Return the moved subjects."""
+    moved = []
+    for subject in subjects:
+        if supersede_model_report(family_dir, subject) is not None:
+            LOGGER.info("superseded model report: %s", subject)
+            moved.append(subject)
+    return moved
+
+
+def check_source_checkpoint(
+    ctx: RunContext,
+    family_dir: Path,
+    checkpoint: CheckpointInfo,
+    *,
+    force: bool,
+) -> list[str]:
+    """Compare the downloaded checkpoint with its source model report.
+
+    A changed checkpoint stops the run. With ``force``, the source report and every model report of
+    that size are superseded instead. Return the superseded subjects.
+    """
+    identity = checkpoint.identity
+    report = read_model_report(family_dir, identity.source_subject)
+    if report is None:
+        return []
+    source = report["creation"]["source"]
+    expected_md5 = source.get("md5")
+    from rf_detr.identity import checkpoint_provenance
+
+    changed = source.get("sha256") != checkpoint.sha256 or (
+        expected_md5 is not None and expected_md5 != checkpoint_provenance(identity)["md5"]
+    )
+    if not changed:
+        return []
+    if not force:
+        raise LineageError(
+            f"the {identity.weights} checkpoint differs from its source model report; "
+            "run with --force to supersede the source report and every model made from it"
+        )
+    descendants = [
+        subject
+        for subject in scan_family(family_dir).models
+        if subject == identity.source_subject or subject.startswith(f"{identity.model_id}_b")
+    ]
+    moved = supersede(ctx, family_dir, descendants)
+    ctx.warn(f"{identity.weights} changed: superseded {', '.join(moved)}")
+    return moved
+
+
+def check_fp16_parent(family_dir: Path, info: ArtifactInfo) -> None:
+    """Stop when a reused fp16 artifact's model report names a different fp32 parent."""
+    if info.created or info.spec.precision != "fp16":
+        return
+    report = read_model_report(family_dir, info.spec.stem)
+    if report is None:
+        return
+    recorded = (report["creation"].get("parent") or {}).get("sha256")
+    if recorded != info.parent_sha256:
+        raise LineageError(
+            f"{info.spec.stem} was converted from a different fp32 file than the published "
+            f"{info.spec.identity.artifact_stem(info.spec.batch_size, 'fp32')}.onnx; run with --force"
         )
 
-    return ensure_model_report(
-        paths,
-        factory,
-        force=force,
-        identity=identity_block,
-        require_accuracy=require_accuracy,
-    )
 
+def blocked_artifacts(family_dir: Path) -> dict[str, str]:
+    """Return ``{artifact filename: reason}`` for artifacts the sidecar must leave out.
 
-def ensure_source_model_report(
-    identity: RfdetrModelIdentity,
-    *,
-    exports_root: str | Path,
-    batch_size: int,
-    accuracy: Mapping[str, Any] | None,
-    run: Mapping[str, Any],
-    force: bool = False,
-    require_accuracy: bool = False,
-    command: Mapping[str, Any] | None = None,
-) -> ModelReportWriteResult:
-    """Generate the per-size/batch source-checkpoint model report."""
-    base = export_dir(exports_root) / identity.source_report_base(batch_size)
-    paths = model_report_paths(base)
-    identity_block = ModelReportIdentity(
-        report_id=source_model_id(identity, batch_size),
-        model_id=identity.model_id,
-        runtime="rfdetr",
-        precision="fp32",
-        batch_size=batch_size,
-        source_md5=checkpoint_provenance(identity)["md5"],
-    )
-
-    def factory() -> dict[str, Any]:
-        return build_source_model_report(
-            identity,
-            batch_size=batch_size,
-            accuracy=accuracy,
-            command=command or run.get("command"),
-            config={"scenario": "accuracy_full_dataset" if accuracy else "none"},
-            environment=_run_environment(run),
-            generated_at=run.get("finished_at") or run.get("started_at"),
-        )
-
-    return ensure_model_report(
-        paths,
-        factory,
-        force=force,
-        identity=identity_block,
-        require_accuracy=require_accuracy,
-    )
-
-
-def _shared_report_dir(report_files: Sequence[Path]) -> Path | None:
-    """Return the common parent of the benchmark reports, if they share one."""
-    parents = {path.parent for path in report_files}
-    return parents.pop() if len(parents) == 1 else None
-
-
-def write_run_artifacts(
-    *,
-    run: Mapping[str, Any],
-    report_files: Sequence[str | Path],
-    output_root: str | Path,
-    generated_at: Any = None,
-) -> tuple[Path, Path]:
-    """Write the run summary beside the reports and the index at ``output_root``."""
-    report_paths = [Path(path) for path in report_files]
-    summary_dir = _shared_report_dir(report_paths) or Path(output_root)
-    summary_json, summary_html = write_run_summary(
-        summary_dir,
-        run=run,
-        report_files=report_paths,
-        generated_at=generated_at,
-    )
-    index_json, index_html = write_index(output_root, generated_at=generated_at)
-    return summary_json, index_json
-
-
-def restore_benchmark_reports(exports_root: str | Path) -> int:
-    """Recreate missing benchmark JSON/HTML files from model-report snapshots."""
-    root = Path(exports_root)
-    if not root.is_dir():
-        return 0
-    restored = 0
-    for report_path in sorted(root.rglob("*.model.report.json")):
-        payload = read_json(report_path)
-        if not isinstance(payload, dict):
+    An artifact is blocked when its own model report or an ancestor's has a failed comparison.
+    """
+    models = scan_family(family_dir).models
+    failed = {
+        subject
+        for subject, entry in models.items()
+        if (entry.payload["accuracy"].get("comparison") or {}).get("status") == "fail"
+    }
+    blocked: dict[str, str] = {}
+    for subject, entry in models.items():
+        if entry.payload["model"]["format"] != ONNX_FORMAT:
             continue
-        scoring = payload.get("scoring") or {}
-        performance = scoring.get("performance") or {}
-        for entry in performance.get("benchmarks") or []:
-            if not isinstance(entry, dict):
-                continue
-            snapshot = entry.get("snapshot")
-            if not isinstance(snapshot, dict):
-                continue
-            run = snapshot.get("run") or {}
-            run_id = str(entry.get("run_id") or run.get("run_id") or "")
-            model = snapshot.get("model") or {}
-            artifact_name = str((model.get("artifact") or {}).get("filename") or "")
-            if not run_id or not artifact_name:
-                continue
-            filename = entry.get("filename")
-            if isinstance(filename, str) and filename:
-                json_path = report_path.parent / Path(filename).name
-                if json_path.suffix != ".json":
-                    json_path = json_path.with_suffix(".json")
-                paths = (json_path, json_path.with_suffix(".html"))
-            else:
-                paths = benchmark_report_paths(report_path.parent, artifact_name, run_id)
-            if paths[0].exists():
-                continue
-            try:
-                write_benchmark_report(paths, snapshot)
-            except Exception:
-                continue
-            restored += 1
-    return restored
+        chain = [subject]
+        parent = entry.payload["creation"].get("parent")
+        while parent and parent.get("report_id") in models and parent["report_id"] not in chain:
+            chain.append(parent["report_id"])
+            parent = models[parent["report_id"]].payload["creation"].get("parent")
+        failing = [name for name in chain if name in failed]
+        if failing:
+            blocked[entry.payload["model"]["artifact"]["filename"]] = f"accuracy comparison failed for {failing[0]}"
+    return blocked
 
 
 def rebuild_reports(exports_root: str | Path) -> dict[str, int]:
-    """Re-render every report HTML and rebuild indexes without remeasuring."""
-    root = Path(exports_root)
-    counts = {
-        "model_reports": rewrite_model_report_html(root),
-        "benchmark_reports_restored": restore_benchmark_reports(root),
-        "benchmark_reports": rewrite_benchmark_report_html(root),
-        "summaries": rewrite_summary_html(root),
-    }
-    write_model_overview(root)
-    write_index(root)
-    return counts
-
-
-def model_report_path_for(artifact_path: str | Path) -> ModelReportPaths:
-    """Expose the model report path for callers."""
-    return model_report_paths(artifact_path)
-
-
-def copy_report_between_roots(source: str | Path, destination: str | Path) -> Path:
-    """Copy a report file atomically enough for migration helpers."""
-    destination_path = Path(destination)
-    destination_path.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source, destination_path)
-    return destination_path
+    """Re-render every HTML page from the JSON reports. Never writes JSON."""
+    return rebuild_all(exports_root)
 
 
 __all__ = [
-    "AccuracyBenchmarkReport",
-    "copy_report_between_roots",
-    "ensure_onnx_model_report",
-    "ensure_source_model_report",
-    "model_report_path_for",
+    "LineageError",
+    "blocked_artifacts",
+    "check_fp16_parent",
+    "check_source_checkpoint",
     "rebuild_reports",
-    "restore_benchmark_reports",
-    "write_accuracy_benchmark_report",
-    "write_run_artifacts",
+    "supersede",
+    "write_onnx_model_report",
+    "write_source_model_report",
 ]

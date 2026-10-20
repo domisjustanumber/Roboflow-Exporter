@@ -10,48 +10,34 @@ import pytest
 import torch
 from PIL import Image
 
-from skellybench import validate_model_report
 from rf_detr import (
     INTERNAL_BENCHMARK_DEVICE,
     INTERNAL_BENCHMARK_PROVIDER,
     INTERNAL_BENCHMARK_TOOL,
     RawInferenceError,
     accuracy_device,
-    build_onnx_model_report,
-    build_source_model_report,
+    accuracy_evaluation,
+    checkpoint_source,
     checkpoint_provenance,
     convert_python_outputs,
     export_raw_model,
     identity_for,
     internal_benchmark_device,
     is_cuda_required,
-    model_report_identity,
+    onnx_model_block,
     onnx_model_id,
+    onnx_subject,
     preprocess_to_nchw,
     publish_fp32,
     raw_forward,
+    source_model_block,
     source_model_id,
+    source_subject,
 )
 from rf_detr.preprocess import preprocess_to_nchw as python_preprocess_to_nchw
 from onnx_runtime.preprocess import preprocess_to_nchw as onnx_preprocess_to_nchw
 
 SHA = "a" * 64
-
-
-def _environment() -> dict[str, object]:
-    return {
-        "hardware": {
-            "id": "sha256:" + "1" * 64,
-            "hardware_id": "sha256:" + "2" * 64,
-            "os": {"family": "test", "name": "test", "version": "test", "arch": "test"},
-            "cpu": {"model": "test", "arch": "test"},
-            "gpus": [],
-        },
-        "libraries": {
-            "python": {"implementation": "CPython", "version": "3.14.0"},
-            "packages": {},
-        },
-    }
 
 
 def test_identity_and_checkpoint_provenance() -> None:
@@ -65,7 +51,8 @@ def test_identity_and_checkpoint_provenance() -> None:
     assert len(provenance["md5"]) == 32
     assert "path" not in provenance
     assert onnx_model_id(nano, 1, "fp16") == "rfdetr-nano_b1_fp16"
-    assert source_model_id(nano, 1) == "rfdetr-nano_b1_source"
+    assert source_model_id(nano) == "rfdetr-nano_source"
+    assert nano.source_subject == "rfdetr-nano_source"
 
 
 def test_identity_rejects_unknown_size() -> None:
@@ -279,50 +266,36 @@ def test_python_converter_excludes_background() -> None:
     assert records[0]["category_id"] == 2
 
 
-def test_build_onnx_model_report_uses_upstream_provenance(tmp_path: Path) -> None:
-    artifact = tmp_path / "rfdetr-nano_b1_fp32.onnx"
-    artifact.write_bytes(b"onnx")
-    report = build_onnx_model_report(
-        identity_for("nano"),
-        batch_size=1,
-        precision="fp32",
-        artifact_path=artifact,
-        environment=_environment(),
-        generated_at="2026-10-19T12:00:00+00:00",
-    )
-    validate_model_report(report)
-    assert report["report_id"] == "rfdetr-nano_b1_fp32"
-    assert report["provenance"]["source"]["url"].startswith("https://")
-    assert report["provenance"]["source"]["md5"]
-    assert "path" not in report["provenance"]["source"]
-    assert report["model"]["runtime"] == "onnx"
-    assert report["model"]["artifact"]["sha256"]
+def test_subjects_and_model_blocks_are_plain_data() -> None:
+    nano = identity_for("nano")
+    artifact = {"filename": "rfdetr-nano_b1_fp32.onnx", "sha256": SHA, "size_bytes": 4}
+    subject = onnx_subject(nano, batch_size=1, precision="fp32", artifact=artifact)
+    assert subject["subject_id"] == "rfdetr-nano_b1_fp32"
+    assert subject["batch_agnostic"] is False
+    assert subject["input"] == {"width": 384, "height": 384}
+    checkpoint = {"filename": "rf-detr-nano.pth", "sha256": SHA, "size_bytes": 10}
+    source = source_subject(nano, batch_size=2, checkpoint=checkpoint)
+    assert source["subject_id"] == "rfdetr-nano_source"
+    assert source["batch_agnostic"] is True and source["batch_size"] == 2
+    model = onnx_model_block(nano, batch_size=1, precision="fp16", artifact=artifact, outputs=[])
+    assert model["variant"] == {"family": "rfdetr", "size": "nano", "size_rank": 0, "precision": "fp16", "batch_size": 1}
+    assert source_model_block(nano, checkpoint=checkpoint)["batch_size"] is None
 
 
-def test_build_source_model_report_has_no_local_checkpoint_path(tmp_path: Path) -> None:
-    report = build_source_model_report(
-        identity_for("nano"),
-        batch_size=1,
-        environment=_environment(),
-        generated_at="2026-10-19T12:00:00+00:00",
-    )
-    validate_model_report(report)
-    assert report["report_id"] == "rfdetr-nano_b1_source"
-    assert report["model"]["runtime"] == "rfdetr"
-    assert "path" not in report["provenance"]["source"]
+def test_checkpoint_source_has_upstream_url_md5_and_sha256() -> None:
+    source = checkpoint_source(identity_for("nano"), sha256=SHA)
+    assert source["url"].startswith("https://")
+    assert len(source["md5"]) == 32
+    assert source["sha256"] == SHA
+    assert "path" not in source
 
 
-def test_model_report_identity() -> None:
-    identity = model_report_identity(
-        identity_for("nano"),
-        batch_size=1,
-        precision="fp16",
-        artifact_sha256=SHA,
-        source_fp32_sha256="b" * 64,
-    )
-    assert identity.report_id == "rfdetr-nano_b1_fp16"
-    assert identity.runtime == "onnx"
-    assert identity.artifact_sha256 == SHA
+def test_accuracy_evaluation_matches_contract() -> None:
+    evaluation = accuracy_evaluation(identity_for("nano"))
+    assert evaluation["max_dets"] == 100
+    assert evaluation["score_threshold"] == 0.0
+    assert evaluation["num_select"] == 300
+    assert evaluation["background"] is None
 
 
 def test_agents_md_requires_decoder_lockstep() -> None:

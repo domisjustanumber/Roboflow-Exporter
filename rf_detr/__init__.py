@@ -29,19 +29,17 @@ from .identity import (
     source_model_id,
 )
 from .model_report import (
-    DEFAULT_TRACKED_PACKAGES,
-    build_onnx_model_report,
-    build_source_model_report,
-    model_report_identity,
-    onnx_model_metadata,
-    rfdetr_provenance,
-    source_model_metadata,
+    accuracy_evaluation,
+    checkpoint_source,
+    onnx_model_block,
+    onnx_subject,
+    source_model_block,
+    source_subject,
 )
 from .preprocess import IMAGENET_MEAN, IMAGENET_STD, load_image, preprocess_batch, preprocess_to_nchw
 from .python_inference import RawInferenceError, load_source_model, raw_forward
 
 __all__ = [
-    "DEFAULT_TRACKED_PACKAGES",
     "DETECTION_OUTPUTS",
     "IMAGENET_MEAN",
     "IMAGENET_STD",
@@ -56,8 +54,8 @@ __all__ = [
     "RawInferenceError",
     "RfdetrModelIdentity",
     "accuracy_device",
-    "build_onnx_model_report",
-    "build_source_model_report",
+    "accuracy_evaluation",
+    "checkpoint_source",
     "checkpoint_provenance",
     "convert_python_outputs",
     "ensure_checkpoint",
@@ -69,15 +67,15 @@ __all__ = [
     "is_cuda_required",
     "load_image",
     "load_source_model",
-    "model_report_identity",
+    "onnx_model_block",
     "onnx_model_id",
-    "onnx_model_metadata",
+    "onnx_subject",
     "preprocess_batch",
     "preprocess_to_nchw",
     "publish_fp32",
     "raw_forward",
-    "rfdetr_provenance",
     "source_library_version",
+    "source_model_block",
     "source_model_id",
-    "source_model_metadata",
+    "source_subject",
 ]

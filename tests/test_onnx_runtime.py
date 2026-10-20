@@ -15,7 +15,6 @@ from PIL import Image
 from onnx_runtime import (
     ProviderResolution,
     assert_fixed_batch,
-    build_record,
     convert_rfdetr_coco,
     create_session,
     describe_model,
@@ -31,7 +30,6 @@ from onnx_runtime import (
     resolve_provider,
     run_passes,
     run_raw,
-    unavailable_record,
 )
 
 
@@ -349,38 +347,6 @@ def test_run_passes_is_adaptive_and_reports_images_per_second() -> None:
     assert timing["ms_per_image"] is not None
     assert len(timing["pass_throughputs"]) == 2
     assert timing["iterations"] == 4
-
-
-def test_build_record_and_unavailable_record() -> None:
-    timing = {
-        "images_per_second": 100.0,
-        "ms_per_image": 10.0,
-        "batch_ms_p50": 10.0,
-        "batch_ms_p95": 11.0,
-        "cv": 0.01,
-    }
-    record = build_record(
-        timing,
-        provider="cuda",
-        provider_label="CUDA",
-        ep_name="CUDAExecutionProvider",
-        mode="host",
-        scenario="throughput_adaptive",
-        timing_scope="session",
-        hardware_id="hw",
-        environment_id="env",
-        artifact_sha256="a" * 64,
-        protocol_id="proto",
-        comparison_key="sha256:" + "b" * 64,
-    )
-    assert record["record_id"] == "cuda/host/hw"
-    assert record["timing"]["images_per_second"] == 100.0
-    assert record["comparison_key"].startswith("sha256:")
-    assert unavailable_record(provider="cuda", reason="missing") == {
-        "provider": "cuda",
-        "mode": None,
-        "reason": "missing",
-    }
 
 
 # --------------------------------------------------------------------------- boundaries

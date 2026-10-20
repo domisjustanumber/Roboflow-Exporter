@@ -5,7 +5,7 @@ This document uses ASD-STE100 Simplified Technical English.
 Roboflow Exporter converts RF-DETR detection models to ONNX.
 It supports the nano, small, medium, and large models.
 It writes fp32 and fp16 artifacts.
-It also writes model reports and benchmark reports.
+It writes benchmark reports, model reports, a run summary, and a family overview.
 It writes one model sidecar for skellytracker beside the artifacts.
 
 The fp32 artifact is the raw `model.export()` output.
@@ -20,8 +20,8 @@ The exporter does not add normalization nodes to the graph.
 
 The code uses these modules:
 
-- `report_core/` contains atomic I/O, hashing, timestamps, and environment capture.
-- `skellybench` is an external dependency that scores runs and writes reports.
+- `report_core/` contains atomic I/O, hashing, timestamps, and formatting.
+- `skellybench` is an external dependency. It scores runs, writes and renders reports, and probes the environment.
   See [skellybench](https://github.com/domisjustanumber/skellybench).
 - `onnx_runtime/` contains ONNX Runtime sessions, providers, preprocessing, inference, and decode.
 - `onnx_convert/` contains fp16 conversion and graph repairs.
@@ -137,27 +137,30 @@ For an export-only run, remove the benchmark options.
 | Output | Notes |
 |---|---|
 | ONNX artifacts (`rfdetr-<size>_b<N>_<precision>.onnx`) | 24 files for four sizes, three batches, and two precisions |
-| Model sidecar (`rfdetr.yaml`) | One file for the family. It lists every valid artifact on disk. See [Model sidecar](#model-sidecar). |
+| Model sidecar (`rfdetr.yaml`) | One file for the family. See [Model sidecar](#model-sidecar). |
 | Class-id fragment (`exports/detectors/shared/class_ids/coco91.yaml`) | The sidecar `class_id_map`. The sidecar refers to it through `$ref`. |
-| ONNX model reports (`<artifact>.model.report.json/.html`) | One report per artifact. The report is generated once. |
-| Source model reports (`exports/detectors/object_detectors/rfdetr/rfdetr-<size>_b<N>_source.model.report.json/.html`) | One report per size and batch checkpoint |
-| Benchmark reports (`<artifact>.benchmark-<run_id>.json/.html`) | One report per scenario, artifact, and run. Stored beside the ONNX artifact. |
-| Run summaries (`benchmark-summary-<run_id>.json/.html`) | Accuracy runs and throughput runs are separate. Stored beside the benchmark reports. |
-| Model overview (`model-report-overview-<UTC>.json/.html`) | A disk scan of model reports. Stored in the `exports/` root. |
-| Benchmark index (`benchmark-overview-<UTC>.json/.html`) | A disk scan of benchmark reports and snapshots. Stored in the `exports/` root. |
-| Raw exports (`build/raw/<stem>.onnx`) | The source file for byte-identical fp32 publication |
+| Model reports (`<stem>.model.json/.html`) | One report for each artifact, and one for each source checkpoint (`rfdetr-<size>_source`). The JSON is written once. |
+| Benchmark reports (`benchmarks/<stem>/<stem>.<type>.<ep>[.b<N>].<run_id>.json/.html`) | One report for each run, subject, type, and execution provider |
+| Predictions files (`benchmarks/<stem>/<report_id>.predictions.json`) | One file for each accuracy report |
+| Run summary (`exports/runs/<run_id>.html`) | One page for each run. HTML only. |
+| Family overview (`rfdetr.overview.html`) | One page for the family. HTML only. |
+| Raw exports (`build/raw/<stem>.onnx`) | The source of the byte-identical fp32 publication |
 
-The accuracy pipeline runs the Python source model and the ONNX artifact on the same device.
-It uses the same images, preprocessing, and evaluation settings.
-The device comes from `rfdetr.export.benchmark.main`.
-For `rfdetr==1.11.2`, the device is `cuda:0` with `CUDAExecutionProvider`.
-The program uses CPU only when the source benchmark uses CPU.
-If CUDA is necessary but unavailable, the model report records `accuracy.status = "unavailable"` with a reason.
+See [Reports](#reports) for the content of each report.
+
+### `--fp16` also exports fp32
+
+fp32 is the parent of fp16.
+The program converts fp16 from the published fp32 file.
+So `--fp16` also exports fp32 for the same size and batch.
+The default precision is fp16, so the default run exports both precisions.
+`--benchmark-only` is the exception: it benchmarks only the precisions that you request.
 
 ### Debug runs
 
 Use `--limit N` only for a debug run.
-The report records the limit.
+A debug run writes accuracy benchmark reports.
+It does not write model reports, because a debug subset must not become the permanent record.
 
 ```powershell
 uv run python export_all.py --sizes nano --batch 1 --fp32 --limit 200
@@ -165,16 +168,16 @@ uv run python export_all.py --sizes nano --batch 1 --fp32 --limit 200
 
 ### Re-export artifacts
 
-Use `--force` only to replace artifacts or to regenerate model reports.
+Use `--force` to replace artifacts.
 
 ```powershell
 uv run python export_all.py --sizes nano --batch 1 --fp32 --force
 ```
 
-If `exports/` contains legacy artifacts, back up the reports first.
-Then do a full re-export with `--force`.
-Do not use `--benchmark-only` on legacy artifacts.
-The command does not validate the input contract.
+`--force` moves the old model reports to `superseded/<created_run_id>/`.
+It never overwrites a model report.
+`--force` on an fp32 artifact also re-exports its fp16 child, if the child is on disk.
+Then no fp16 report refers to a superseded parent.
 
 ## Flags
 
@@ -182,16 +185,15 @@ The command does not validate the input contract.
 |---|---|---|
 | `--sizes` | all four | Comma-separated subset of `nano,small,medium,large`. The option also accepts `[nano,small]`. |
 | `--batch`, `--batches` | `1` | Comma-separated fixed batch sizes. `b1` is the common ONNX consumer shape. |
-| `--fp32`, `--fp16` | `--fp16` when neither is given | Precisions to create |
+| `--fp32`, `--fp16` | `--fp16` when neither is given | Precisions to create. `--fp16` also creates fp32. |
 | `--coco-root` | Environment variable, then `../_datasets/coco_data/coco_val2017` | Dataset root |
-| `--exports-root` | `exports/` | Published artifacts, predictions, and overviews |
+| `--exports-root` | `exports/` | Published artifacts and reports |
 | `--build-root` | `build/` | Raw `model.export()` staging |
 | `--cache-root` | `model_cache/` | Checkpoints and provider caches |
-| `--limit` | none | Debug option. Evaluate only the first N images. The report records the limit. |
-| `--skip-validation` | off | Export without accuracy. You can add accuracy later. |
-| `--force` | off | Re-export artifacts and regenerate model reports |
+| `--limit` | none | Debug option. Evaluate only the first N images. Writes no model report. |
+| `--skip-validation` | off | Export without accuracy. Writes no model report. |
+| `--force` | off | Re-export artifacts and supersede their model reports |
 | `--benchmark-providers` | none | Comma-separated `cpu,openvino_gpu,cuda,tensorrt_rtx`, or `all` |
-| `--benchmark-run-id` | generated | Explicit benchmark run ID |
 | `--benchmark-modes` | `both` | `device` (io_binding), `host` (session.run), or both |
 | `--benchmark-images` | `120` | Deterministic stride-sampled subset size |
 | `--benchmark-warmup-passes` | `1` | Untimed passes before measurement |
@@ -200,82 +202,89 @@ The command does not validate the input contract.
 | `--benchmark-max-pass-seconds` | `30.0` | Maximum duration of a timed pass |
 | `--benchmark-cpu-threads` | `0` | ORT intra-op and inter-op threads. `0` uses the default. |
 | `--benchmark-ep-plugin` | none | `NAME=PATH` EP ABI plugin DLL for `openvino_gpu` or `tensorrt_rtx`. You can repeat the option. |
-| `--benchmark-only` | off | Benchmark existing artifacts. Do not export, validate, or change model reports. |
-| `--render-reports` | off | Restore missing benchmark files from snapshots. Re-render HTML and rebuild indexes. |
+| `--benchmark-only` | off | Benchmark existing artifacts. Do not export, validate, or write model reports. |
+| `--render-reports` | off | Rebuild every HTML page from the JSON reports. Writes no JSON. |
 
 Invalid input fails through `parser.error` with exit code 2.
-Examples are `--batch 0`, an unknown `--sizes` token, and an invalid run ID.
+Examples are `--batch 0` and an unknown `--sizes` token.
 The program fails before it downloads or writes data.
+
+The exit code is 1 when an accuracy comparison fails.
+See [Accuracy comparison](#accuracy-comparison).
 
 ## Report lifecycle
 
-Model reports are generated once.
-A run skips a model report when these conditions are true:
+JSON reports are immutable.
+The program writes each JSON report once and never replaces it.
+HTML pages are not immutable.
+The program renders them from the JSON and rewrites them when new reports arrive.
+`--render-reports` rebuilds every HTML page from the JSON.
 
-- The JSON file and the HTML file exist.
-- The schema is valid.
-- The provenance matches the artifact or source checkpoint.
+Each invocation has one run ID: `<UTC YYYYMMDDTHHMMSSZ>-<hostname>`, for example `20261020T153239Z-gerald`.
+At the start, the run claims its ID: it creates `exports/runs/<run_id>.html`.
+If the file exists, the run stops.
+If the run fails, the summary page shows the error.
+`--dry-run` and `--render-reports` do not claim a run ID.
 
-A report from `--skip-validation` is complete for export-only work.
-It does not satisfy a later accuracy run because the accuracy requirement changes.
-Use `--force` to regenerate the report.
+A run writes a model report only for an artifact that it created.
+The model report needs the accuracy of the model and of its parent from the same run.
+Thus a run writes no model report in these cases:
 
-Benchmark reports are immutable for one `run_id`.
-Each invocation creates a new run.
-An explicit `--benchmark-run-id` that already has report files is rejected.
-The program does not overwrite the previous run.
-A benchmark-only run does not modify model reports.
+- `--skip-validation`
+- `--limit`
+- The accuracy of the model or its parent is `unavailable` or `error`.
+- The artifact exists and the run did not export it.
+  The program cannot recreate the creation record of a file that it did not write.
+  Re-export the artifact with `--force`.
 
-The model report embeds a full snapshot of the benchmark reports that existed when the program created the model report.
-The snapshot does not contain raw predictions.
-If you delete benchmark files, the model report is still readable.
-Use `--render-reports` to restore missing benchmark JSON and HTML files from the snapshots.
-The command also rebuilds the index.
+The run summary shows the reason for each missing model report.
 
-Accuracy is a matched Python-vs-ONNX comparison.
-It uses the source library benchmark device.
-Throughput measurement is separate.
-It writes throughput-only benchmark reports.
-A model report embeds the benchmark snapshot from the invocation that created it.
+A source checkpoint can change upstream.
+If its hash differs from the source model report, the run stops.
+`--force` then supersedes the source report and every report made from it.
 
 ## Accuracy
 
-Both passes score the same images.
-They use the same static-batch chunks and the same evaluator settings:
+Lineage: `rf-detr-<size>.pth` → `<stem>_fp32.onnx` → `<stem>_fp16.onnx`.
+Each accuracy benchmark scores one subject.
+A model report compares its own accuracy with the accuracy of its parent from the same run.
+
+For each size and batch, the passes run one after another over the same images and batch chunks:
+
+1. The source checkpoint, in PyTorch on `cuda:0` (`torch-cuda`).
+2. The fp32 artifact, in ONNX Runtime with `CUDAExecutionProvider` (`cuda`).
+3. The fp16 artifact, in ONNX Runtime with `CUDAExecutionProvider` (`cuda`).
+
+The program frees each model before the next one loads.
+Only one model is on the GPU at a time.
+
+All passes use the same evaluator settings:
 
 - `threshold=0.0`
 - `max_dets=100`
 - `num_select=300`
 - `background=None`
 
-The Python pass does these steps:
-
-1. Preprocess the images on the host.
-2. Run `RFDETR.model.model(batch)`.
-3. Convert the raw output with `rf_detr/coco_format.py`.
-4. Write COCO records.
-
-The ONNX pass does these steps:
-
-1. Preprocess the images on the host.
-2. Run ONNX Runtime inference.
-3. Convert the raw output with `onnx_runtime/convert_rf_detr_coco.py`.
-4. Write COCO records.
-
-`skellybench` scores the two record files with `faster-coco-eval`.
-It recomputes the metrics when the annotation file is available.
-It accepts precomputed metrics as provenance when the annotation file is not available.
-A missing annotation file never produces fabricated metrics.
+The Python pass uses `RFDETR.model.model(batch)` and `rf_detr/coco_format.py`.
+The ONNX pass uses ONNX Runtime and `onnx_runtime/convert_rf_detr_coco.py`.
+Each pass writes its predictions file first.
+`skellybench` then scores the stored predictions with `faster-coco-eval`.
+So the stored data is the data that was scored.
 
 The accuracy device is not inferred from local defaults.
 `rf_detr/benchmark_contract.py` records that `rfdetr.export.benchmark.main` uses `CUDAExecutionProvider` at `cuda:0`.
-Both passes use that device.
-The program uses CPU only if the source benchmark uses CPU.
-If CUDA is unavailable, accuracy is `unavailable` with a reason.
+If CUDA is unavailable, the accuracy report has `status: "unavailable"` with a reason.
 The program does not silently run CPU as a comparable result.
 
-`--limit N` truncates the run.
-The evaluation block records the limit.
+### Accuracy comparison
+
+The model report compares AP with the parent:
+
+| Status | Rule | Effect |
+|---|---|---|
+| `ok` | `abs(ΔAP) <= 0.001` | none |
+| `warn` | `0.001 < abs(ΔAP) <= 0.01` | The run summary and the model page show a warning. |
+| `fail` | `abs(ΔAP) > 0.01` | The sidecar leaves out the model and every model made from it. The run exits with code 1. |
 
 The two COCO decoders are independent copies.
 You must copy a decode change in `onnx_runtime/convert_rf_detr_coco.py` to `rf_detr/coco_format.py` in the same change.
@@ -325,10 +334,8 @@ Replace `cuda` with `openvino_gpu`, `tensorrt_rtx`, or `cpu` to select one provi
 `openvino_gpu` and `tensorrt_rtx` need `--group benchmark`.
 `--benchmark-modes host` records only the `session.run` path.
 The default is `both`.
-Add `--benchmark-run-id` to set an explicit run ID.
-If you do not set a run ID, the program uses a UTC timestamp and a random suffix.
 Each invocation writes new benchmark report files.
-A benchmark-only run never changes a complete model report.
+A benchmark-only run never changes a model report.
 
 ### Measurement protocol
 
@@ -351,21 +358,17 @@ It excludes those times from throughput.
 
 ### Benchmark runs are additive
 
-Each invocation writes `<artifact>.benchmark-<run_id>.json/.html` beside the artifact and a run summary in the same folder.
-A model report embeds the benchmark results from its creation run.
-A later `--benchmark-only` run does not change the model report.
-
-The cross-machine index is a disk scan.
-It includes rows from benchmark reports.
-It also includes rows from model report snapshots when a benchmark file is missing.
-The program never embeds predictions.
-Accuracy prediction stores use a filename, a SHA-256 hash, and a record count.
+Each invocation writes one report for each artifact and execution provider in `benchmarks/<stem>/`.
+A provider that cannot start writes a report with `status: "unavailable"` and the reason.
+A later `--benchmark-only` run adds reports.
+It does not change model reports.
+The model page and the family overview show every run.
 
 Example benchmark sequence:
 
 ```powershell
-# 1. Export, then run CPU accuracy and CPU performance.
-uv run python export_all.py --sizes nano --batch 1 --fp32 --fp16 --benchmark-providers cpu
+# 1. Export, run accuracy, and run CPU performance.
+uv run python export_all.py --sizes nano --batch 1 --fp16 --benchmark-providers cpu
 
 # 2. Add OpenVINO iGPU numbers. Do not re-export or revalidate.
 uv run --group benchmark python export_all.py --benchmark-only `
@@ -373,14 +376,11 @@ uv run --group benchmark python export_all.py --benchmark-only `
   --benchmark-providers openvino_gpu
 
 # 3. Add CUDA and TensorRT RTX numbers.
-uv run --group benchmark python export_all.py --benchmark-only --benchmark-providers cuda,tensorrt_rtx
+uv run --group benchmark python export_all.py --benchmark-only --sizes nano --batch 1 --fp32 --fp16 --benchmark-providers cuda,tensorrt_rtx
 
-# 4. Rebuild HTML and indexes from JSON after a renderer change.
+# 4. Rebuild the HTML pages after a renderer change.
 uv run python export_all.py --render-reports
 ```
-
-If a requested provider cannot start, the report records it under `benchmark.unavailable` with a reason.
-The rest of the matrix still runs.
 
 ## Supported providers
 
@@ -458,35 +458,35 @@ Or use the environment variable `RF_EXPORTER_TRT_RTX_EP_LIB`.
 exports/
 ├── detectors/object_detectors/rfdetr/
 │   ├── rfdetr.yaml
+│   ├── rfdetr.overview.html
 │   ├── rfdetr-nano_b1_fp32.onnx
-│   ├── rfdetr-nano_b1_fp32.onnx.model.report.json
-│   ├── rfdetr-nano_b1_fp32.onnx.model.report.html
-│   ├── rfdetr-nano_b1_fp32.onnx.benchmark-<run_id>.json
-│   ├── rfdetr-nano_b1_fp32.onnx.benchmark-<run_id>.html
-│   ├── benchmark-summary-<run_id>.json
-│   ├── benchmark-summary-<run_id>.html
-│   ├── rfdetr-nano_b1_source.model.report.json
-│   ├── rfdetr-nano_b1_source.model.report.html
-│   └── ...
+│   ├── rfdetr-nano_b1_fp32.model.json
+│   ├── rfdetr-nano_b1_fp32.model.html
+│   ├── rfdetr-nano_source.model.json
+│   ├── rfdetr-nano_source.model.html
+│   ├── benchmarks/
+│   │   ├── rfdetr-nano_b1_fp32/
+│   │   │   ├── rfdetr-nano_b1_fp32.accuracy.cuda.<run_id>.json
+│   │   │   ├── rfdetr-nano_b1_fp32.accuracy.cuda.<run_id>.html
+│   │   │   ├── rfdetr-nano_b1_fp32.accuracy.cuda.<run_id>.predictions.json
+│   │   │   ├── rfdetr-nano_b1_fp32.performance.cpu.<run_id>.json
+│   │   │   └── rfdetr-nano_b1_fp32.performance.cuda.<run_id>.json
+│   │   └── rfdetr-nano_source/
+│   │       └── rfdetr-nano_source.accuracy.torch-cuda.b1.<run_id>.json
+│   └── superseded/<created_run_id>/      (only after --force)
 ├── detectors/shared/class_ids/coco91.yaml
-├── predictions/<accuracy_run_id>/
-│   ├── rfdetr-nano_b1_fp32.python.coco.jsonl
-│   └── rfdetr-nano_b1_fp32.onnx.coco.jsonl
-├── benchmark-overview-<UTC>.json
-├── benchmark-overview-<UTC>.html
-├── model-report-overview-<UTC>.json
-└── model-report-overview-<UTC>.html
+└── runs/<run_id>.html
 
 build/
 └── raw/rfdetr-nano_b1_fp32.onnx
 ```
 
-Benchmark reports and run summaries stay beside the ONNX artifact.
-Only the overviews go in the `exports/` root.
-The `build/raw` file is the `model.export()` output.
+The filename rule is `<subject>.<type>.<ep>[.b<batch>].<run_id>`.
+The `.b<batch>` part appears only for a source checkpoint.
+A name sort in one folder groups the reports by type, then by EP, then by time.
+For example, `ls benchmarks/rfdetr-nano_b1_fp32/*.performance.cuda.*` lists every CUDA performance run of one artifact.
 
-The model overview, benchmark index, and run summaries use a disk rescan.
-They do not include only the subset from the current invocation.
+Every path in a JSON report is relative to the family directory.
 
 ## Input contract
 
@@ -535,13 +535,14 @@ The decoder default `-1` drops category 90, which is toothbrush.
 
 ## Model sidecar
 
-Each export run writes `exports/detectors/object_detectors/rfdetr/rfdetr.yaml`.
+Each export run writes `exports/detectors/object_detectors/rfdetr/rfdetr.yaml` after it writes the model reports.
 The file follows the [skellytracker model sidecar spec](https://github.com/domisjustanumber/skellytracker/blob/philip/sidecar_implementation/specs/sidecar-spec.md).
 It describes the input contract, the outputs, and the decode for every size, batch, and precision.
 
 The run scans the family directory.
 It validates each artifact against the artifact contract.
 The sidecar lists only the artifacts that pass.
+It also leaves out an artifact whose accuracy comparison failed, and every artifact made from it.
 A partial run keeps the valid artifacts from earlier runs.
 The run logs a warning for each artifact that fails, such as a legacy artifact with in-graph preprocessing.
 Re-export legacy artifacts with `--force` to add them to the sidecar.
@@ -564,45 +565,61 @@ Change `SCHEMA_VERSION` when skellytracker publishes that revision.
 
 ## Reports
 
-### Model reports
-
-`<artifact>.model.report.json` and `.html` contain:
-
-- `model`: artifact identity, precision, batch, input signature, and SHA-256
-- `provenance`: upstream checkpoint URL and MD5, tools, command, and config
-- `scoring.accuracy`: exactly two passes, `python` and `onnx`, on the source benchmark device. It has metrics and Python-vs-ONNX deltas.
-- `scoring.performance`: embedded benchmark snapshots. The snapshots have run metadata, protocol, hardware, runner, software, provider details, and timing records.
-
-Schema v2 stores hardware under `hardware` and Python/package versions under `libraries`.
-Each package uses a normalized distribution name and a version string.
-Model reports use the same blocks under `environment`.
-Schema v1 inputs and reports remain readable.
-
-A model report never embeds raw predictions.
-Reports use filenames, hashes, and counts.
-Reports do not contain local paths.
-
-A source checkpoint report has this path:
-`exports/detectors/object_detectors/rfdetr/rfdetr-<size>_b<N>_source.model.report.json`.
-It has the same provenance and accuracy data for the Python side of the comparison.
+`skellybench` writes and renders every report.
+Read the [skellybench report contract](https://github.com/domisjustanumber/skellybench/blob/main/src/skellybench/REPORT_CONTRACT.md) for the full data format.
 
 ### Benchmark reports
 
-`<artifact>.benchmark-<run_id>.json` and `.html` contain `run`, `model`, and a throughput-only `performance` block.
-The report links to the model report.
-It never contains accuracy metrics.
-The `scenario` is `throughput_adaptive` or `accuracy_full_dataset`.
-The program never merges timings from different scenarios or timing scopes.
+A benchmark report covers one run, one subject, one type, and one execution provider.
 
-`skellybench` writes model reports, benchmark reports, summaries, and cross-machine overviews.
-See the [skellybench documentation](https://github.com/domisjustanumber/skellybench) for the full data format and capability contract.
+- An accuracy report has COCO metrics, the end-to-end timing of the pass, and a link to its predictions file.
+- A performance report has the timing of each mode. It has no accuracy metrics.
+
+Each benchmark report records enough to reproduce the run:
+
+- `run`: run ID, full command, producer version, git commit, dirty flag and diff hash, and `uv.lock` hash
+- `host`: hostname, OS, virtualization (WSL, container, VM), CPU, memory, and GPUs with UUIDs and drivers
+- `environment`: Python and every installed package, with the source of each git or editable package
+- `execution`: the execution provider, the physical device, the driver, and the loaded native libraries
+- `dataset` and `protocol`: annotation hash, image list hash, and every timing and evaluation setting
+
+The `execution.label` names the provider and the device, for example `CUDA (RTX 3070)` or `CPU (i7-14700K)`.
+
+### Model reports
+
+A model report covers one artifact or one source checkpoint.
+It records how the model was made:
+
+- The host, environment, and command of the run that made it
+- The source checkpoint URL, MD5, and SHA-256
+- The parent model and its SHA-256
+- Each creation step with its tool, version, settings, and output hash
+
+It also holds full copies of two accuracy benchmark reports from that run: the model's own and its parent's.
+The copies stay readable if the benchmark files are lost.
+A source checkpoint report has no parent.
+
+The model page also shows every later benchmark of the same file:
+a sortable accuracy table, a speed chart for each execution provider and device, and links to every benchmark page.
+
+### Run summary
+
+`exports/runs/<run_id>.html` links to every report of one run.
+It also shows warnings, unavailable providers, and failed comparisons.
+
+### Family overview
+
+`rfdetr.overview.html` compares every variant on one page.
+Select a machine, a device, a batch size, and a mode.
+The page then shows the fastest variant, the most accurate variant, and the best balance.
+It also shows an accuracy-against-speed chart, a device-by-variant table, and a batch scaling chart.
 
 ## Known limitations
 
 - Accuracy requires the internal benchmark device.
   For `rfdetr==1.11.2`, the device is CUDA device 0.
-  A machine without CUDA records `accuracy.status = "unavailable"`.
-  Install the CUDA stack and use `--force` to rerun.
+  A machine without CUDA writes accuracy reports with `status: "unavailable"` and no model reports.
+  It can still write performance reports for existing artifacts.
 - The exporter does not write int8 artifacts.
   fp16 is the only reduced precision.
   int8 was measured at ΔAP ≈ −0.10 and was about 25% slower than fp32 on CPU.
@@ -611,18 +628,12 @@ See the [skellybench documentation](https://github.com/domisjustanumber/skellybe
   The program drops the last incomplete batch.
   The Python and ONNX passes drop the same two images.
   Scoring uses only the evaluated image IDs.
-  The evaluation block records the count.
+  The `dataset` block records the count.
 - The exporter supports detection only.
   Graph inspection rejects segmentation and keypoint variants with `masks` or `keypoints` outputs.
-- The old `rfdetr_*` pipeline and its sidecar format are removed.
-  The runtime does not read legacy `*.onnx.report.json` files.
-  Run `uv run python scripts/migrate_reports.py exports` to convert them.
-  The migration marks old CPU accuracy as `unavailable`.
-  Old CPU accuracy is not comparable to the CUDA matched comparison.
-  The migration keeps the old payload under `legacy`.
-  It also creates the source-checkpoint model reports.
-  The migration does not convert old artifacts.
-  Re-export legacy artifacts with `--force`.
+- Reports from before schema version 3 are not migrated.
+  The renderers skip them.
+  Back up `exports/`, delete the old reports, and re-export with `--force`.
 
 ## Why int8 was dropped
 
@@ -709,49 +720,49 @@ The numbers above are the target to beat.
 
 ```powershell
 uv run pytest
-uv run pytest tests/test_pipeline.py tests/test_report_core.py -v
+uv run pytest tests/test_pipeline.py -v
 ```
 
-Most tests are hermetic.
-They use synthetic ONNX graphs, fake ORT sessions, `tmp_path`, and `monkeypatch`.
+The tests are hermetic.
+They use synthetic ONNX graphs, fake models and sessions, fake probes, `tmp_path`, and `monkeypatch`.
 They do not need weights, COCO data, network access, or `exports/`.
 
-## Migration
+## Run in a container
+
+A process in a container cannot see its own image digest or the host name.
+Set these variables so that the reports record them:
+
+| Variable | Meaning |
+|---|---|
+| `SKELLYBENCH_IMAGE` | The image reference |
+| `SKELLYBENCH_IMAGE_DIGEST` | The image digest |
+| `SKELLYBENCH_HOST_HOSTNAME` | The host name. The run ID uses it. |
 
 ```powershell
-# Report only.
-uv run python scripts/migrate_reports.py exports --check
-
-# Convert legacy *.onnx.report.json files without deletion.
-uv run python scripts/migrate_reports.py exports
-
-# Delete legacy files only after the new model reports validate.
-uv run python scripts/migrate_reports.py exports --prune-legacy
+docker run --gpus all `
+  -e SKELLYBENCH_IMAGE=ghcr.io/org/exporter:2026-10-20 `
+  -e SKELLYBENCH_IMAGE_DIGEST=sha256:<digest> `
+  -e SKELLYBENCH_HOST_HOSTNAME=$env:COMPUTERNAME `
+  ghcr.io/org/exporter:2026-10-20 uv run python export_all.py --sizes nano --fp16
 ```
 
-The migration writes `<artifact>.model.report.json` and `.html`.
-It creates the source model reports beside the ONNX artifacts in
-`exports/detectors/object_detectors/rfdetr/`.
-It converts old benchmark records into `benchmark_report` files when possible.
-It keeps the old payload under `legacy`.
-It rebuilds the model overview and the benchmark index.
-
-The migration deletes a legacy file only when both new model reports pass validation.
-The new reports are the ONNX model report and the source model report.
+The reports also record the container runtime, the base OS, and the CPU and memory limits.
+Without `SKELLYBENCH_HOST_HOSTNAME`, the run ID uses the container hostname and the run logs a warning.
 
 ## Module map
 
 | Path | Role |
 |---|---|
 | `export_all.py` | CLI, matrix, dry run, and dispatch to `pipeline.execute` |
-| `pipeline/` | Artifact staging, accuracy, benchmarks, sidecar, model reports, summaries, and indexes |
+| `pipeline/` | Artifact staging, accuracy, benchmarks, model reports, and the sidecar |
+| `pipeline/run_context.py` | Run ID, run claim, and the shared report blocks |
+| `pipeline/devices.py` | Links each execution provider to its physical device |
 | `pipeline/coco_dataset.py` | COCO `val2017` discovery, validation, and image ID mapping |
-| `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
-| `skellybench` (external) | COCO scoring, model reports, benchmark reports, summaries, and indexes |
+| `report_core/` | Atomic I/O, hashing, timestamps, and formatting |
+| `skellybench` (external) | Report schema, COCO scoring, HTML pages, and the environment probes |
 | `onnx_runtime/` | ORT providers, sessions, preprocessing, inference, decode, and throughput |
 | `onnx_convert/` | fp16 conversion and graph repairs |
-| `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, sidecar, and report metadata |
-| `scripts/migrate_reports.py` | Non-destructive legacy report migration |
+| `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, sidecar, and report data |
 
 `main.py` is an untouched hello-world stub.
 The runtime path is the package layout above.

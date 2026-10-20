@@ -1,87 +1,77 @@
-"""End-to-end export, accuracy, benchmark, and report orchestration."""
+"""End-to-end export, accuracy, benchmark, and report orchestration.
+
+Run flow:
+
+1. Expand the matrix: ``fp16`` adds ``fp32`` for the same size and batch. ``--force`` on fp32 adds
+   the fp16 child when that child is on disk.
+2. Probe the machine once and claim the run id (``runs/<run_id>.html``, exclusive create). From here
+   a failure writes a "run failed" summary.
+3. Check each source checkpoint against its source model report.
+4. Export artifacts: fp32 first, then fp16 from the published fp32 file. Check reused fp16 parents.
+5. Accuracy, per size and batch, one pass after another: source, fp32, fp16.
+6. Performance, one report per artifact and execution provider.
+7. Supersede old model reports of re-exported artifacts, then write new model reports.
+8. Write the sidecar, without artifacts whose comparison (or an ancestor's) failed.
+9. Render the HTML pages and the run summary. Exit non-zero when a comparison failed.
+"""
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from rf_detr.identity import RfdetrModelIdentity, ensure_checkpoint
-from rf_detr.python_inference import load_source_model
-from skellybench import BenchmarkProtocol, THROUGHPUT_SCENARIO
+from report_core import sha256_file
+from rf_detr.identity import RfdetrModelIdentity, export_dir
+from skellybench import PerformanceProtocol, read_model_report
+from skellybench.render import claim_run, render_family, write_run_summary
 
-from .accuracy import AccuracyRun, run_accuracy
-from .artifacts import ArtifactInfo, ArtifactSpec, ensure_artifact
+from .accuracy import AccuracyResult, accuracy_images, annotation_sha256, partner_ids, run_onnx_pass, run_source_passes
+from .artifacts import ArtifactInfo, ArtifactSpec, CheckpointInfo, ensure_artifact, ensure_checkpoint_info
 from .benchmark import run_benchmark
-from .metadata import snapshot_entry
 from .reports import (
-    ensure_onnx_model_report,
-    ensure_source_model_report,
-    write_accuracy_benchmark_report,
-    write_run_artifacts,
+    blocked_artifacts,
+    check_fp16_parent,
+    check_source_checkpoint,
+    supersede,
+    write_onnx_model_report,
+    write_source_model_report,
 )
-from .run_context import finish_run_context, make_run_context, make_run_id
+from .run_context import RunContext, capture_run_context, project_version
 from .sidecar import write_family_sidecar
 
 LOGGER = logging.getLogger("rfdetr_exporter")
 
 
-DEFAULT_ACCURACY_DEVICE = "cuda:0"
+def expand_specs(variants: Sequence[Any], *, exports_root: Path, force: bool) -> list[ArtifactSpec]:
+    """Return the specs to run, in export order (fp32 before fp16 for each size and batch).
+
+    ``fp16`` implies ``fp32``. With ``force``, a requested fp32 also re-exports an fp16 child that is
+    on disk, so no fp16 points to a superseded parent.
+    """
+    wanted: dict[tuple[str, int], set[str]] = {}
+    identities: dict[str, RfdetrModelIdentity] = {}
+    for variant in variants:
+        identities[variant.identity.size_key] = variant.identity
+        precisions = wanted.setdefault((variant.identity.size_key, variant.batch_size), set())
+        precisions.add(variant.precision)
+        if variant.precision == "fp16":
+            precisions.add("fp32")
+    specs = []
+    for (size_key, batch_size), precisions in wanted.items():
+        identity = identities[size_key]
+        if force and "fp32" in precisions and identity.artifact_path(exports_root, batch_size, "fp16").is_file():
+            precisions.add("fp16")
+        for precision in ("fp32", "fp16"):
+            if precision in precisions:
+                specs.append(ArtifactSpec(identity=identity, batch_size=batch_size, precision=precision))
+    return specs
 
 
-def _complete_batches(paths: Sequence[Path], batch_size: int) -> int:
-    return (len(paths) // batch_size) * batch_size
-
-
-def _prepare_dataset(args: Any) -> tuple[Any | None, dict[str, int] | None]:
-    needs_dataset = args.benchmark_only or args.benchmark_providers or not args.skip_validation
-    if not needs_dataset:
-        return None, None
-
-    from .coco_dataset import build_ground_truth, ensure_validation_dataset
-
-    dataset = ensure_validation_dataset(args.coco_root)
-    image_id_by_name = None
-    if not args.skip_validation and not args.benchmark_only:
-        image_id_by_name = build_ground_truth(dataset.annotation_file)
-    return dataset, image_id_by_name
-
-
-def _load_source_model(
-    identity: RfdetrModelIdentity,
-    args: Any,
-) -> tuple[Any | None, str | None]:
-    from rf_detr.benchmark_contract import accuracy_device
-
-    device = accuracy_device()["torch_device"]
-    try:
-        weights = ensure_checkpoint(identity, args.cache_root)
-        return load_source_model(identity, weights, device=device), None
-    except Exception as exc:
-        return None, f"{type(exc).__name__}: {exc}"
-
-
-def _source_models(
-    identities: Sequence[RfdetrModelIdentity],
-    batch_sizes: Sequence[int],
-    args: Any,
-) -> dict[tuple[str, int], Any]:
-    source_models: dict[tuple[str, int], Any] = {}
-    if args.skip_validation:
-        return source_models
-    for identity in identities:
-        model, error = _load_source_model(identity, args)
-        if model is None:
-            LOGGER.warning("source model unavailable for %s: %s", identity.model_id, error)
-        for batch_size in batch_sizes:
-            source_models[(identity.size_key, batch_size)] = model
-    return source_models
-
-
-def _protocol_from_args(args: Any) -> BenchmarkProtocol:
-    return BenchmarkProtocol(
-        scenario=THROUGHPUT_SCENARIO,
+def _protocol_from_args(args: Any) -> PerformanceProtocol:
+    return PerformanceProtocol(
         images=args.benchmark_images,
         warmup_passes=args.benchmark_warmup_passes,
         passes=args.benchmark_passes,
@@ -92,249 +82,257 @@ def _protocol_from_args(args: Any) -> BenchmarkProtocol:
     )
 
 
-def execute(args: Any, variants: Sequence[Any], *, argv: Sequence[str] | None = None) -> int:
-    """Run the export/accuracy/benchmark/report matrix.
+@dataclass
+class _RunState:
+    artifacts: dict[tuple[str, int, str], ArtifactInfo] = field(default_factory=dict)
+    checkpoints: dict[str, CheckpointInfo] = field(default_factory=dict)
+    source_results: dict[tuple[str, int], AccuracyResult] = field(default_factory=dict)
+    onnx_results: dict[tuple[str, int, str], AccuracyResult] = field(default_factory=dict)
+    failed_comparisons: list[str] = field(default_factory=list)
 
-    ``variants`` is any sequence whose entries expose ``identity``, ``batch_size``, ``precision``
-    and ``stem``; this keeps the CLI's lightweight ``Variant`` type out of this module.
-    """
-    base_run_id = make_run_id(args)
-    accuracy_run_id = f"{base_run_id}-accuracy"
-    throughput_run_id = f"{base_run_id}-throughput"
-    accuracy_run = make_run_context(args, argv=argv, run_id=accuracy_run_id)
-    throughput_run = make_run_context(args, argv=argv, run_id=throughput_run_id)
 
-    dataset, image_id_by_name = _prepare_dataset(args)
-    specs = [
-        ArtifactSpec(identity=variant.identity, batch_size=variant.batch_size, precision=variant.precision)
-        for variant in variants
-    ]
-
+def execute(
+    args: Any,
+    variants: Sequence[Any],
+    *,
+    capture: Callable[..., RunContext] = capture_run_context,
+) -> int:
+    """Run the export, accuracy, benchmark, and report flow. Return the exit code."""
+    exports_root = Path(args.exports_root)
     if args.benchmark_only:
-        if dataset is None:
-            raise RuntimeError("benchmark-only requires the COCO dataset")
-        return _run_benchmark_only(
-            args,
-            specs,
-            dataset=dataset,
-            run=throughput_run,
-        )
+        specs = [ArtifactSpec(variant.identity, variant.batch_size, variant.precision) for variant in variants]
+    else:
+        specs = expand_specs(variants, exports_root=exports_root, force=bool(args.force))
+    ctx = capture(exports_root)
+    claim_run(exports_root, ctx.state(status="in_progress"))
+    LOGGER.info("run id: %s", ctx.run_id)
+    try:
+        exit_code = _benchmark_only(args, specs, ctx) if args.benchmark_only else _run(args, specs, ctx)
+    except BaseException as exc:
+        write_run_summary(exports_root, ctx.state(status="failed", exit_code=1, error=f"{type(exc).__name__}: {exc}"))
+        raise
+    write_run_summary(exports_root, ctx.state(status="finished", exit_code=exit_code))
+    LOGGER.info("run summary: %s", exports_root / "runs" / f"{ctx.run_id}.html")
+    return exit_code
 
-    artifacts: dict[tuple[str, int, str], ArtifactInfo] = {}
-    from report_core import project_version
+
+def _prepare_dataset(args: Any, *, accuracy: bool) -> tuple[Any, dict[str, int] | None]:
+    from .coco_dataset import build_ground_truth, ensure_validation_dataset
+
+    dataset = ensure_validation_dataset(args.coco_root)
+    return dataset, build_ground_truth(dataset.annotation_file) if accuracy else None
+
+
+def _run(args: Any, specs: Sequence[ArtifactSpec], ctx: RunContext) -> int:
+    exports_root = Path(args.exports_root)
+    family = export_dir(exports_root)
+    state = _RunState()
+    run_accuracy = not args.skip_validation
+    dataset = image_id_by_name = None
+    if run_accuracy or args.benchmark_providers:
+        dataset, image_id_by_name = _prepare_dataset(args, accuracy=run_accuracy)
+
+    identities = list(dict.fromkeys(spec.identity for spec in specs))
+    for identity in identities:
+        checkpoint = ensure_checkpoint_info(identity, args.cache_root)
+        state.checkpoints[identity.size_key] = checkpoint
+        check_source_checkpoint(ctx, family, checkpoint, force=bool(args.force))
 
     exporter_version = project_version()
     for spec in specs:
         info = ensure_artifact(
             spec,
-            exports_root=args.exports_root,
+            exports_root=exports_root,
             build_root=args.build_root,
             cache_root=args.cache_root,
-            force=args.force,
+            force=bool(args.force),
             exporter_version=exporter_version,
         )
-        artifacts[(spec.identity.size_key, spec.batch_size, spec.precision)] = info
-        LOGGER.info("artifact: %s", info.path.name)
+        check_fp16_parent(family, info)
+        state.artifacts[(spec.identity.size_key, spec.batch_size, spec.precision)] = info
+        LOGGER.info("artifact %s: %s", "exported" if info.created else "reused", info.path.name)
+        if info.created:
+            supersede(ctx, family, [spec.stem])
 
-    sidecar = write_family_sidecar(args.exports_root)
-    if sidecar is not None:
-        LOGGER.info("sidecar: %s", sidecar.name)
+    if run_accuracy:
+        _accuracy(args, ctx, family, state, specs, dataset, image_id_by_name)
 
-    accuracy_results: dict[tuple[str, int, str], AccuracyRun] = {}
-    accuracy_reports: dict[tuple[str, int, str], Any] = {}
-    if not args.skip_validation:
-        if image_id_by_name is None:
-            raise RuntimeError("COCO image-id mapping is required for accuracy")
-        source_models = _source_models(
-            list(dict.fromkeys(spec.identity for spec in specs)),
-            list(dict.fromkeys(spec.batch_size for spec in specs)),
-            args,
-        )
-        for key, info in artifacts.items():
-            identity = info.spec.identity
-            result = run_accuracy(
-                identity,
-                info.path,
-                source_model=source_models.get((identity.size_key, info.spec.batch_size)),
-                batch_size=info.spec.batch_size,
-                dataset=dataset,
-                image_id_by_name=image_id_by_name,
-                prediction_dir=args.exports_root / "predictions" / accuracy_run_id,
-                artifact_sha256=info.sha256,
-                run=accuracy_run,
-                precision=info.spec.precision,
-                limit=args.limit,
-                plugin_paths=args.benchmark_ep_plugins,
-            )
-            accuracy_results[key] = result
-            if result.performance is not None:
-                report = write_accuracy_benchmark_report(
-                    identity,
-                    artifact_path=info.path,
-                    batch_size=info.spec.batch_size,
-                    precision=info.spec.precision,
-                    performance=result.performance,
-                    run=accuracy_run,
-                )
-                accuracy_reports[key] = report
-            LOGGER.info(
-                "accuracy %s b%d %s: %s",
-                identity.model_id,
-                info.spec.batch_size,
-                info.spec.precision,
-                result.accuracy.get("status"),
-            )
-        source_models.clear()
-
-    throughput_reports: dict[tuple[str, int, str], Any] = {}
     if args.benchmark_providers:
-        if dataset is None:
-            raise RuntimeError("benchmarking requires the COCO dataset")
-        protocol = _protocol_from_args(args)
         from .coco_dataset import list_image_paths
 
         paths = list_image_paths(dataset)
-        for key, info in artifacts.items():
-            report = run_benchmark(
-                info.spec.identity,
-                artifact_path=info.path,
-                batch_size=info.spec.batch_size,
-                precision=info.spec.precision,
+        protocol = _protocol_from_args(args)
+        for info in state.artifacts.values():
+            for result in run_benchmark(
+                info,
+                ctx=ctx,
+                family_dir=family,
                 image_paths=paths,
-                run=throughput_run,
-                run_id=throughput_run_id,
                 providers=args.benchmark_providers,
                 modes=args.benchmark_modes,
                 protocol=protocol,
                 plugin_paths=args.benchmark_ep_plugins,
                 cache_root=args.cache_root,
-            )
-            throughput_reports[key] = report
-            LOGGER.info("benchmark: %s", report.path.name)
+            ):
+                LOGGER.info("performance %s %s: %s", result.subject_id, result.provider, result.status)
 
-    accuracy_run = finish_run_context(accuracy_run)
-    throughput_run = finish_run_context(throughput_run)
+    _model_reports(args, ctx, family, state)
 
-    # Model reports are generated once, after all data for this invocation is available.
-    for key, info in artifacts.items():
-        accuracy = accuracy_results[key].accuracy if key in accuracy_results else None
-        benchmarks: list[dict[str, Any]] = []
-        if key in accuracy_reports:
-            benchmarks.append(accuracy_reports[key].snapshot)
-        if key in throughput_reports:
-            benchmarks.append(
-                snapshot_entry(
-                    throughput_reports[key].report,
-                    report_path=throughput_reports[key].path,
-                    run_id=throughput_run_id,
-                )
-            )
-        result = ensure_onnx_model_report(
-            info.spec.identity,
-            artifact_path=info.path,
-            batch_size=info.spec.batch_size,
-            precision=info.spec.precision,
-            artifact_sha256=info.sha256,
-            source_fp32_sha256=info.source_fp32_sha256,
-            accuracy=accuracy,
-            benchmarks=benchmarks,
-            run=accuracy_run if not args.skip_validation else throughput_run,
-            force=args.force,
-            require_accuracy=not args.skip_validation,
-            command=accuracy_run.get("command"),
-        )
-        LOGGER.info("model report %s: %s", info.path.name, "written" if result.written else "skipped")
-
-    # One source-checkpoint report per size/batch.
-    for identity in dict.fromkeys(info.spec.identity for info in artifacts.values()):
-        for batch_size in dict.fromkeys(info.spec.batch_size for info in artifacts.values()):
-            candidates = [
-                accuracy_results.get((identity.size_key, batch_size, precision))
-                for precision in ("fp32", "fp16")
-            ]
-            accuracy_run_result = next(
-                (candidate for candidate in candidates if candidate is not None),
-                None,
-            )
-            accuracy = accuracy_run_result.accuracy if accuracy_run_result is not None else None
-            result = ensure_source_model_report(
-                identity,
-                exports_root=args.exports_root,
-                batch_size=batch_size,
-                accuracy=accuracy,
-                run=accuracy_run if not args.skip_validation else throughput_run,
-                force=args.force,
-                require_accuracy=not args.skip_validation,
-                command=accuracy_run.get("command"),
-            )
-            LOGGER.info(
-                "source report %s b%d: %s",
-                identity.model_id,
-                batch_size,
-                "written" if result.written else "skipped",
-            )
-
-    if accuracy_reports:
-        write_run_artifacts(
-            run=accuracy_run,
-            report_files=[report.path for report in accuracy_reports.values()],
-            output_root=args.exports_root,
-        )
-    if throughput_reports:
-        write_run_artifacts(
-            run=throughput_run,
-            report_files=[report.path for report in throughput_reports.values()],
-            output_root=args.exports_root,
-        )
-    from skellybench import write_model_overview
-
-    write_model_overview(args.exports_root)
-    LOGGER.info("done: %d artifact(s)", len(artifacts))
+    blocked = blocked_artifacts(family)
+    sidecar = write_family_sidecar(exports_root, blocked=blocked)
+    if sidecar is not None:
+        LOGGER.info("sidecar: %s", sidecar.name)
+    render_family(family)
+    LOGGER.info("done: %d artifact(s)", len(state.artifacts))
+    if state.failed_comparisons:
+        LOGGER.error("accuracy comparison failed: %s", ", ".join(state.failed_comparisons))
+        return 1
     return 0
 
 
-def _run_benchmark_only(
+def _accuracy(
     args: Any,
+    ctx: RunContext,
+    family: Path,
+    state: _RunState,
     specs: Sequence[ArtifactSpec],
-    *,
     dataset: Any,
-    run: dict[str, Any],
-) -> int:
+    image_id_by_name: dict[str, int] | None,
+) -> None:
+    from rf_detr.python_inference import load_source_model
+
+    if image_id_by_name is None:
+        raise RuntimeError("COCO image-id mapping is required for accuracy")
+    annotation_file = Path(dataset.annotation_file)
+    annotation_sha = annotation_sha256(annotation_file)
+    for identity in dict.fromkeys(spec.identity for spec in specs):
+        checkpoint = state.checkpoints[identity.size_key]
+        batch_sizes = sorted({spec.batch_size for spec in specs if spec.identity == identity})
+        images = {
+            batch_size: accuracy_images(dataset, batch_size=batch_size, limit=args.limit, annotation_sha256=annotation_sha)
+            for batch_size in batch_sizes
+        }
+        precisions = {
+            batch_size: [spec.precision for spec in specs if spec.identity == identity and spec.batch_size == batch_size]
+            for batch_size in batch_sizes
+        }
+        partners = {
+            batch_size: partner_ids(identity, batch_size, ctx.run_id, precisions[batch_size])
+            for batch_size in batch_sizes
+        }
+        sources = run_source_passes(
+            identity,
+            ctx=ctx,
+            family_dir=family,
+            checkpoint=checkpoint,
+            batch_sizes=batch_sizes,
+            images_by_batch=images,
+            image_id_by_name=image_id_by_name,
+            annotation_file=annotation_file,
+            load_model=lambda device, identity=identity, checkpoint=checkpoint: load_source_model(
+                identity, checkpoint.path, device=device
+            ),
+            partners=partners,
+        )
+        for batch_size, result in sources.items():
+            state.source_results[(identity.size_key, batch_size)] = result
+            LOGGER.info("accuracy %s b%d: %s", identity.source_subject, batch_size, result.status)
+        for batch_size in batch_sizes:
+            for precision in precisions[batch_size]:
+                info = state.artifacts[(identity.size_key, batch_size, precision)]
+                result = run_onnx_pass(
+                    info,
+                    ctx=ctx,
+                    family_dir=family,
+                    images=images[batch_size],
+                    image_id_by_name=image_id_by_name,
+                    annotation_file=annotation_file,
+                    partner_report_id=partners[batch_size][info.spec.stem],
+                    plugin_paths=args.benchmark_ep_plugins,
+                )
+                state.onnx_results[(identity.size_key, batch_size, precision)] = result
+                LOGGER.info("accuracy %s: %s", info.spec.stem, result.status)
+
+
+def _model_reports(args: Any, ctx: RunContext, family: Path, state: _RunState) -> None:
+    created = [info for info in state.artifacts.values() if info.created]
+    for info in state.artifacts.values():
+        if not info.created and read_model_report(family, info.spec.stem) is None:
+            ctx.warn(
+                f"{info.path.name} has no model report and was not exported in this run; "
+                "its creation record cannot be recreated, so re-export it with --force"
+            )
+    if args.skip_validation:
+        for info in created:
+            ctx.warn(f"model report not written for {info.spec.stem}: accuracy not run (--skip-validation)")
+        return
+    if args.limit is not None:
+        for info in created:
+            ctx.warn(f"model report not written for {info.spec.stem}: --limit")
+        return
+
+    for size_key, checkpoint in state.checkpoints.items():
+        results = sorted(
+            ((batch, result) for (size, batch), result in state.source_results.items() if size == size_key),
+            key=lambda item: (item[1].status != "measured", item[0]),
+        )
+        if results:
+            write_source_model_report(ctx, family, checkpoint=checkpoint, result=results[0][1])
+
+    for info in created:
+        key = (info.spec.identity.size_key, info.spec.batch_size)
+        self_result = state.onnx_results.get((*key, info.spec.precision))
+        parent_result = (
+            state.source_results.get(key)
+            if info.spec.precision == "fp32"
+            else state.onnx_results.get((*key, "fp32"))
+        )
+        report = write_onnx_model_report(
+            ctx,
+            family,
+            info=info,
+            checkpoint=state.checkpoints[info.spec.identity.size_key],
+            self_result=self_result,
+            parent_result=parent_result,
+        )
+        if report is not None:
+            LOGGER.info("model report: %s (%s)", info.spec.stem, report["accuracy"]["comparison"]["status"])
+            if report["accuracy"]["comparison"]["status"] == "fail":
+                state.failed_comparisons.append(info.spec.stem)
+
+
+def _benchmark_only(args: Any, specs: Sequence[ArtifactSpec], ctx: RunContext) -> int:
+    """Benchmark existing artifacts. This does not validate the input contract or write model reports."""
     from .coco_dataset import list_image_paths
 
-    protocol = _protocol_from_args(args)
+    exports_root = Path(args.exports_root)
+    family = export_dir(exports_root)
+    dataset, _ = _prepare_dataset(args, accuracy=False)
     paths = list_image_paths(dataset)
-    reports = []
+    protocol = _protocol_from_args(args)
+    count = 0
     for spec in specs:
-        artifact = spec.artifact_path(args.exports_root)
+        artifact = spec.artifact_path(exports_root)
         if not artifact.is_file() or artifact.stat().st_size == 0:
-            LOGGER.warning("skip benchmark %s (artifact missing)", artifact.name)
+            ctx.warn(f"skip benchmark {artifact.name}: artifact missing")
             continue
-        report = run_benchmark(
-            spec.identity,
-            artifact_path=artifact,
-            batch_size=spec.batch_size,
-            precision=spec.precision,
+        info = ArtifactInfo(spec, artifact, sha256_file(artifact), artifact.stat().st_size, False, "")
+        for result in run_benchmark(
+            info,
+            ctx=ctx,
+            family_dir=family,
             image_paths=paths,
-            run=run,
-            run_id=str(run["run_id"]),
             providers=args.benchmark_providers,
             modes=args.benchmark_modes,
             protocol=protocol,
             plugin_paths=args.benchmark_ep_plugins,
             cache_root=args.cache_root,
-        )
-        reports.append(report)
-        LOGGER.info("benchmark: %s", report.path.name)
-    run = finish_run_context(run)
-    if reports:
-        write_run_artifacts(
-            run=run,
-            report_files=[report.path for report in reports],
-            output_root=args.exports_root,
-        )
-    LOGGER.info("done: %d benchmark report(s)", len(reports))
+        ):
+            count += 1
+            LOGGER.info("performance %s %s: %s", result.subject_id, result.provider, result.status)
+    render_family(family)
+    LOGGER.info("done: %d benchmark report(s)", count)
     return 0
 
 
-__all__ = ["execute"]
+__all__ = ["execute", "expand_specs"]

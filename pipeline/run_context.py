@@ -1,150 +1,116 @@
-"""Run context and IDs shared by accuracy and benchmark reports."""
+"""The run context: one run id per invocation, plus the run, host, and environment blocks.
+
+The probes in ``skellybench.probes`` gather the facts. This module never detects hardware itself.
+"""
 
 from __future__ import annotations
 
-import platform
-import shlex
-import sys
-import uuid
-from collections.abc import Sequence
+import logging
+import tomllib
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from report_core import sha256_text, utc_now, utc_stamp
-from skellybench.hardware import detect_hardware, detect_libraries, environment_id, runner_identity
+from report_core import utc_now
+from skellybench import blocks, make_run_id
+from skellybench.probes import docker, local
+
+LOGGER = logging.getLogger("rfdetr_exporter")
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+PRODUCER_NAME = "roboflow-exporter"
 
 
-def _cpu_model_name() -> str:
-    if platform.system() == "Windows":
-        import winreg
-
-        try:
-            with winreg.OpenKey(
-                winreg.HKEY_LOCAL_MACHINE,
-                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
-            ) as key:
-                model, _ = winreg.QueryValueEx(key, "ProcessorNameString")
-        except OSError as exc:
-            raise RuntimeError("Could not read the Windows CPU model from the registry") from exc
-        if not isinstance(model, str) or not model.strip():
-            raise RuntimeError("The Windows CPU model registry value is empty")
-        return model.strip()
-    return platform.processor() or platform.machine()
+def project_version(pyproject_path: str | Path | None = None) -> str:
+    """Read the exporter's own version from ``pyproject.toml``."""
+    path = Path(pyproject_path) if pyproject_path is not None else REPO_ROOT / "pyproject.toml"
+    with open(path, "rb") as handle:
+        return str(tomllib.load(handle)["project"]["version"])
 
 
-def _cuda_library_versions() -> dict[str, str]:
-    import torch
+@dataclass
+class RunContext:
+    """Everything the reports of one run share."""
 
-    versions: dict[str, str] = {}
-    if torch.version.cuda is not None:
-        versions["torch_cuda_build"] = str(torch.version.cuda)
-    cudnn_version = torch.backends.cudnn.version()
-    if cudnn_version is not None:
-        runtime_version = torch.backends.cudnn._cudnn.getRuntimeVersion()
-        versions["cudnn_runtime_version"] = ".".join(
-            str(component) for component in runtime_version
-        )
-    return versions
+    run_id: str
+    started_at: str
+    run: dict[str, Any]
+    host: dict[str, Any]
+    environment: dict[str, Any]
+    exports_root: Path
+    warnings: list[str] = field(default_factory=list)
 
+    @property
+    def blocks(self) -> dict[str, Any]:
+        """The ``run``, ``host`` and ``environment`` keyword arguments for a benchmark report."""
+        return {"run": self.run, "host": self.host, "environment": self.environment}
 
-def _set_actual_cpu_model(hardware: dict[str, Any], model: str) -> None:
-    cpu = hardware["cpu"]
-    cpu["model"] = model
-    gpus = hardware.get("gpus") or []
-    # The hardware fingerprint includes the CPU model.
-    hardware_id_source = repr(
-        (
-            model,
-            cpu.get("logical_cores"),
-            (hardware.get("memory") or {}).get("total_mb"),
-            tuple((gpu.get("id"), gpu.get("name")) for gpu in gpus),
-        )
-    )
-    hardware["hardware_id"] = "sha256:" + sha256_text(hardware_id_source)
+    def warn(self, message: str) -> None:
+        LOGGER.warning("%s", message)
+        self.warnings.append(message)
 
-
-def make_run_id(args: Any) -> str:
-    """Return the explicit or auto-generated benchmark run id."""
-    explicit = getattr(args, "benchmark_run_id", None)
-    if explicit:
-        return str(explicit)
-    return f"{utc_stamp()}-{uuid.uuid4().hex[:8]}"
+    def state(self, *, status: str, exit_code: int | None = None, error: str | None = None) -> dict[str, Any]:
+        """The run state stored in the run summary page."""
+        return {
+            "run_id": self.run_id,
+            "status": status,
+            "started_at": self.started_at,
+            "finished_at": utc_now().isoformat() if status != "in_progress" else None,
+            "command": self.run["command"],
+            "hostname": self.host["hostname"],
+            "producer": self.run["producer"],
+            "exit_code": exit_code,
+            "error": error,
+            "warnings": list(self.warnings),
+        }
 
 
-def _sanitize_command_arg(value: str) -> str:
-    """Replace absolute path values with their basename for report output."""
-    left, separator, right = value.partition("=")
-    if separator and left and Path(right).is_absolute():
-        return f"{left}={Path(right).name}"
-    path = Path(value)
-    return path.name if path.is_absolute() else value
-
-
-def _sanitize_command(argv: Sequence[str]) -> list[str]:
-    return [_sanitize_command_arg(str(argument)) for argument in argv]
-
-
-def make_run_context(
-    args: Any,
+def capture_run_context(
+    exports_root: str | Path,
     *,
-    argv: Sequence[str] | None = None,
-    run_id: str | None = None,
-) -> dict[str, Any]:
-    """Build the shared run/hardware/libraries context."""
-    hardware = detect_hardware()
-    _set_actual_cpu_model(hardware, _cpu_model_name())
-    runner = runner_identity(hardware_id=hardware["id"])
-    libraries = detect_libraries()
-    cuda_versions = _cuda_library_versions()
-    if cuda_versions:
-        libraries["cuda"] = cuda_versions
-    command_argv = _sanitize_command(argv if argv is not None else sys.argv[1:])
-    command = {
-        "argv": command_argv,
-        "display": shlex.join(command_argv),
-    }
-    return {
-        "run_id": run_id or make_run_id(args),
-        "started_at": utc_now().isoformat(),
-        "command": command,
-        "runner": runner,
-        "hardware": hardware,
-        "libraries": libraries,
-        "labels": {
-            "location": "local",
-            "model_family": "rfdetr",
-        },
-    }
+    repo_root: str | Path = REPO_ROOT,
+    collect_local: Callable[..., Mapping[str, Any]] = local.collect,
+    collect_docker: Callable[..., Mapping[str, Any] | None] = docker.collect,
+    now: datetime | None = None,
+) -> RunContext:
+    """Probe this machine once and build the shared report blocks."""
+    started = now or utc_now()
+    repository = Path(repo_root)
+    local_data = collect_local(repository=repository, lock_file=repository / "uv.lock")
+    container = collect_docker()
+    host = blocks.build_host(local_data, container)
+    environment = blocks.build_environment(local_data, host)
+    run_id = make_run_id(host["hostname"], started)
+    producer = blocks.build_producer(
+        name=PRODUCER_NAME,
+        version=project_version(repository / "pyproject.toml"),
+        git=local_data.get("git"),
+        lock_file_sha256=local_data.get("lock_file_sha256"),
+    )
+    run = blocks.build_run(
+        run_id=run_id,
+        started_at=started.isoformat(),
+        command=str(local_data.get("command") or "unknown"),
+        producer=producer,
+    )
+    context = RunContext(
+        run_id=run_id,
+        started_at=started.isoformat(),
+        run=run,
+        host=host,
+        environment=environment,
+        exports_root=Path(exports_root),
+    )
+    if container is not None and not container.get("host_hostname"):
+        context.warn(
+            "running in a container without SKELLYBENCH_HOST_HOSTNAME; "
+            f"the run id uses the container hostname {host['hostname']!r}"
+        )
+    if (producer.get("git_dirty")):
+        context.warn("the exporter checkout has uncommitted changes; the reports record a diff hash")
+    return context
 
 
-def finish_run_context(run: dict[str, Any]) -> dict[str, Any]:
-    """Return a copy with ``finished_at`` set."""
-    finished = dict(run)
-    finished["finished_at"] = utc_now().isoformat()
-    return finished
-
-
-def hardware_environment_ids(run: MappingLike) -> tuple[str, str]:
-    """Return ``(hardware_id, environment_id)`` from a run context."""
-    hardware = run.get("hardware") or {}
-    libraries = run.get("libraries") or {}
-    hardware_id = str(hardware.get("hardware_id") or hardware.get("id") or "")
-    environment = environment_id(hardware, libraries) if hardware and libraries else ""
-    return hardware_id, environment
-
-
-MappingLike = dict[str, Any]
-
-
-def report_root(exports_root: str | Path) -> Path:
-    """Return the directory for cross-model benchmark artifacts."""
-    return Path(exports_root)
-
-
-__all__ = [
-    "finish_run_context",
-    "hardware_environment_ids",
-    "make_run_context",
-    "make_run_id",
-    "report_root",
-]
+__all__ = ["PRODUCER_NAME", "REPO_ROOT", "RunContext", "capture_run_context", "project_version"]

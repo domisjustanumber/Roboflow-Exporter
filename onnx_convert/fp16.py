@@ -212,27 +212,50 @@ def _assert_float32_io(model: onnx.ModelProto) -> None:
                 )
 
 
-def convert_fp16_model(model: onnx.ModelProto) -> onnx.ModelProto:
-    """Return a float16 copy with float32 I/O and a checker-valid graph."""
+FP16_CONVERSION_PARAMS: dict[str, object] = {
+    "function": "onnxconverter_common.float16.convert_float_to_float16",
+    "keep_io_types": True,
+    "checker": "onnx.checker.check_model(full_check=True)",
+}
+"""The conversion settings, as plain data for a model report."""
+
+
+def convert_fp16_model_with_record(model: onnx.ModelProto) -> tuple[onnx.ModelProto, dict[str, int]]:
+    """Return a float16 copy and the number of nodes each repair pass changed."""
     converted = _convert_without_clamp_noise(model)
+    repairs = {"output_consumers": 0, "input_consumers": 0, "cast_output_types": 0}
     for graph in _iter_graphs(converted):
-        _repair_output_consumers(graph)
-        _repair_input_consumers(graph)
-        _align_cast_output_types(graph)
+        repairs["output_consumers"] += _repair_output_consumers(graph)
+        repairs["input_consumers"] += _repair_input_consumers(graph)
+        repairs["cast_output_types"] += _align_cast_output_types(graph)
         _sort_graph_nodes(graph)
     onnx.checker.check_model(converted, full_check=True)
     _assert_float32_io(converted)
-    return converted
+    return converted, repairs
+
+
+def convert_fp16_model(model: onnx.ModelProto) -> onnx.ModelProto:
+    """Return a float16 copy with float32 I/O and a checker-valid graph."""
+    return convert_fp16_model_with_record(model)[0]
+
+
+def export_fp16_with_record(fp32_path: str | Path, out_path: str | Path) -> tuple[Path, dict[str, int]]:
+    """Convert *fp32_path* to a float16 artifact and return the repair counts."""
+    model = onnx.load(str(fp32_path))
+    converted, repairs = convert_fp16_model_with_record(model)
+    return atomic_save(converted, Path(out_path)), repairs
 
 
 def export_fp16(fp32_path: str | Path, out_path: str | Path) -> Path:
     """Convert *fp32_path* to a float16 artifact at *out_path*."""
-    model = onnx.load(str(fp32_path))
-    return atomic_save(convert_fp16_model(model), Path(out_path))
+    return export_fp16_with_record(fp32_path, out_path)[0]
 
 
 __all__ = [
+    "FP16_CONVERSION_PARAMS",
     "atomic_save",
     "convert_fp16_model",
+    "convert_fp16_model_with_record",
     "export_fp16",
+    "export_fp16_with_record",
 ]

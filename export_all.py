@@ -70,9 +70,12 @@ def _parse_batches(value: str) -> list[int]:
 
 
 def _selected_precisions(args: argparse.Namespace) -> list[str]:
-    requested = [precision for precision in PRECISIONS if getattr(args, precision, False)]
+    """Return the requested precisions. fp16 implies fp32, because fp32 is the parent of fp16."""
+    requested = {precision for precision in PRECISIONS if getattr(args, precision, False)}
     if not requested:
-        return list(DEFAULT_PRECISIONS)
+        requested = set(DEFAULT_PRECISIONS)
+    if "fp16" in requested and not getattr(args, "benchmark_only", False):
+        requested.add("fp32")
     return [precision for precision in PRECISIONS if precision in requested]
 
 
@@ -137,7 +140,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="comma-separated fixed batch sizes to export",
     )
     parser.add_argument("--fp32", action="store_true", help="export the fp32 artifact")
-    parser.add_argument("--fp16", action="store_true", help="export a float16 artifact")
+    parser.add_argument("--fp16", action="store_true", help="export a float16 artifact (also exports fp32, its parent)")
     parser.add_argument("--coco-root", default=None, help="COCO val2017 root (overrides the env var)")
     parser.add_argument("--exports-root", default=str(EXPORTS_ROOT_DEFAULT))
     parser.add_argument("--build-root", default=str(BUILD_ROOT_DEFAULT), help="fp32 staging directory")
@@ -145,18 +148,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--skip-validation",
         action="store_true",
-        help="skip accuracy scoring; model reports omit accuracy and can be regenerated later",
+        help="skip accuracy; no model report is written for new artifacts",
     )
     parser.add_argument(
         "--limit",
         type=int,
         default=None,
-        help="debug: evaluate only the first N images and record the truncation in the report",
+        help="debug: evaluate only the first N images; writes accuracy benchmarks but no model report",
     )
     parser.add_argument(
         "--force",
         action="store_true",
-        help="re-export artifacts and regenerate model reports",
+        help="re-export artifacts and supersede their model reports (fp32 also re-exports its fp16 child)",
     )
     parser.add_argument(
         "--benchmark-providers",
@@ -165,11 +168,6 @@ def build_parser() -> argparse.ArgumentParser:
             "comma-separated execution providers to benchmark: "
             f"{','.join(PROVIDER_KEYS)} or 'all' (default: none)"
         ),
-    )
-    parser.add_argument(
-        "--benchmark-run-id",
-        default=None,
-        help="explicit benchmark run id; defaults to a UTC timestamp + random suffix",
     )
     parser.add_argument(
         "--benchmark-modes",
@@ -222,7 +220,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--render-reports",
         action="store_true",
-        help="rebuild model/benchmark/summary HTML and indexes from existing JSON, then exit",
+        help="rebuild every HTML page from the existing JSON reports, then exit (writes no JSON)",
     )
     parser.add_argument("--dry-run", action="store_true", help="print the matrix and exit, touching nothing")
     return parser
@@ -278,11 +276,6 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         parser.error("--benchmark-only and --render-reports are mutually exclusive")
     if args.render_reports and args.benchmark_providers and not args.benchmark_only:
         parser.error("--render-reports does not accept --benchmark-providers")
-    if args.benchmark_run_id is not None:
-        from skellybench.schema import RUN_ID_PATTERN
-
-        if not RUN_ID_PATTERN.fullmatch(args.benchmark_run_id):
-            parser.error("--benchmark-run-id must be Windows-safe (letters, digits, '.', '_', '-')")
 
     args.exports_root = Path(args.exports_root).expanduser().resolve()
     args.build_root = Path(args.build_root).expanduser().resolve()
@@ -352,15 +345,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         LOGGER.info("re-rendered reports: %s", counts)
         return 0
 
-    from pipeline import execute
+    from pipeline import LineageError, execute
 
     try:
-        return execute(
-            args,
-            matrix,
-            argv=list(argv) if argv is not None else None,
-        )
-    except FileExistsError as exc:
+        return execute(args, matrix)
+    except (FileExistsError, LineageError) as exc:
         LOGGER.error("%s", exc)
         return 1
 

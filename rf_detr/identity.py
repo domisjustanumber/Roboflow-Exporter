@@ -58,9 +58,15 @@ class RfdetrModelIdentity:
     def artifact_path(self, root: str | Path, batch: int, precision: str) -> Path:
         return export_dir(root) / self.artifact_filename(batch, precision)
 
-    def source_report_base(self, batch: int) -> str:
-        """Report base for the source checkpoint per size/batch."""
-        return f"{self.model_id}_b{batch}_source"
+    @property
+    def source_subject(self) -> str:
+        """Report subject for the source checkpoint. One per checkpoint, for every batch size."""
+        return f"{self.model_id}_source"
+
+    @property
+    def size_rank(self) -> int:
+        """Position of this size in :data:`SIZE_ORDER`, for chart ordering."""
+        return SIZE_ORDER.index(self.size_key)
 
     def source_input_signature(self, batch: int) -> dict[str, Any]:
         return {
@@ -140,9 +146,9 @@ def onnx_model_id(identity: RfdetrModelIdentity, batch: int, precision: str) -> 
     return identity.artifact_stem(batch, precision)
 
 
-def source_model_id(identity: RfdetrModelIdentity, batch: int) -> str:
-    """Stable model report id for a source checkpoint at one batch."""
-    return identity.source_report_base(batch)
+def source_model_id(identity: RfdetrModelIdentity) -> str:
+    """Stable model report id for a source checkpoint."""
+    return identity.source_subject
 
 
 __all__ = [

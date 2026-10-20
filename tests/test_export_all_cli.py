@@ -27,7 +27,8 @@ def test_defaults() -> None:
     args = parse_args([])
     assert args.size_keys == ["nano", "small", "medium", "large"]
     assert args.batch_sizes == [1]
-    assert args.precisions == list(DEFAULT_PRECISIONS) == ["fp16"]
+    assert list(DEFAULT_PRECISIONS) == ["fp16"]
+    assert args.precisions == ["fp32", "fp16"]
     assert args.skip_validation is False
     assert args.force is False
     assert args.dry_run is False
@@ -42,8 +43,18 @@ def test_roots_are_resolved_to_absolute_paths() -> None:
         assert value.is_absolute()
 
 
-def test_default_precision_is_fp16_when_no_flag_given() -> None:
-    assert parse_args([]).precisions == ["fp16"]
+def test_default_precision_is_fp16_with_its_fp32_parent() -> None:
+    assert parse_args([]).precisions == ["fp32", "fp16"]
+
+
+def test_fp16_implies_fp32() -> None:
+    assert parse_args(["--fp16"]).precisions == ["fp32", "fp16"]
+    assert parse_args(["--fp32"]).precisions == ["fp32"]
+
+
+def test_benchmark_only_fp16_does_not_add_fp32() -> None:
+    args = parse_args(["--fp16", "--benchmark-only", "--benchmark-providers", "cpu"])
+    assert args.precisions == ["fp16"]
 
 
 # --------------------------------------------------------------------------- parsing
@@ -251,13 +262,9 @@ def test_benchmark_only_requires_providers() -> None:
     assert excinfo.value.code == 2
 
 
-def test_explicit_benchmark_run_id_is_accepted() -> None:
-    assert parse_args(["--benchmark-run-id", "run-2026.10.19"]).benchmark_run_id == "run-2026.10.19"
-
-
-def test_invalid_benchmark_run_id_exits_with_code_2() -> None:
+def test_benchmark_run_id_option_is_removed() -> None:
     with pytest.raises(SystemExit) as excinfo:
-        parse_args(["--benchmark-run-id", "bad:run"])
+        parse_args(["--benchmark-run-id", "run-1"])
     assert excinfo.value.code == 2
 
 

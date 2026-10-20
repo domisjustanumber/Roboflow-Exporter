@@ -8,7 +8,10 @@ This contract applies to `onnx_convert/fp16.py`.
 
 ## Conversion
 
+- The input is the published fp32 artifact. Do not convert from `build/raw`.
 - Use `convert_float_to_float16(..., keep_io_types=True)`.
+- Return the conversion settings (`FP16_CONVERSION_PARAMS`) and the repair counts as plain data.
+  The model report records them. This module must not import report code.
 - Keep graph inputs and outputs as float32.
 - Keep the output names `dets` and `labels`.
 - Do not add preprocessing initializers.
