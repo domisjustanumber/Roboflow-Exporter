@@ -137,7 +137,7 @@ For an export-only run, remove the benchmark options.
 |---|---|
 | ONNX artifacts (`rfdetr-<size>_b<N>_<precision>.onnx`) | 24 files for four sizes, three batches, and two precisions |
 | ONNX model reports (`<artifact>.model.report.json/.html`) | One report per artifact. The report is generated once. |
-| Source model reports (`exports/models/rfdetr-<size>_b<N>_source.model.report.json/.html`) | One report per size and batch checkpoint |
+| Source model reports (`exports/detectors/object_detectors/rfdetr/rfdetr-<size>_b<N>_source.model.report.json/.html`) | One report per size and batch checkpoint |
 | Benchmark reports (`<artifact>.benchmark-<run_id>.json/.html`) | One report per scenario, artifact, and run |
 | Run summaries (`benchmark-summary-<run_id>.json/.html`) | Accuracy runs and throughput runs are separate. |
 | Model overview (`model-report-overview-<UTC>.json/.html`) | A disk scan of model reports |
@@ -459,10 +459,9 @@ exports/
 │   ├── rfdetr-nano_b1_fp32.onnx.model.report.html
 │   ├── rfdetr-nano_b1_fp32.onnx.benchmark-<run_id>.json
 │   ├── rfdetr-nano_b1_fp32.onnx.benchmark-<run_id>.html
-│   └── ...
-├── models/
 │   ├── rfdetr-nano_b1_source.model.report.json
-│   └── rfdetr-nano_b1_source.model.report.html
+│   ├── rfdetr-nano_b1_source.model.report.html
+│   └── ...
 ├── predictions/<accuracy_run_id>/
 │   ├── rfdetr-nano_b1_fp32.python.coco.jsonl
 │   └── rfdetr-nano_b1_fp32.onnx.coco.jsonl
@@ -548,7 +547,7 @@ Reports use filenames, hashes, and counts.
 Reports do not contain local paths.
 
 A source checkpoint report has this path:
-`exports/models/<size>_b<N>_source.model.report.json`.
+`exports/detectors/object_detectors/rfdetr/rfdetr-<size>_b<N>_source.model.report.json`.
 It has the same provenance and accuracy data for the Python side of the comparison.
 
 ### Benchmark reports
@@ -695,7 +694,8 @@ uv run python scripts/migrate_reports.py exports --prune-legacy
 ```
 
 The migration writes `<artifact>.model.report.json` and `.html`.
-It creates `exports/models/<size>_b<N>_source.model.report.json` and `.html`.
+It creates the source model reports beside the ONNX artifacts in
+`exports/detectors/object_detectors/rfdetr/`.
 It converts old benchmark records into `benchmark_report` files when possible.
 It keeps the old payload under `legacy`.
 It rebuilds the model overview and the benchmark index.

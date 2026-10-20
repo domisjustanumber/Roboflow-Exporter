@@ -320,23 +320,10 @@ def _legacy_benchmark_report(
     )
 
 
-def _exports_root_for(report_file: Path) -> Path:
-    """Find the exports root for a report in the RF-DETR family directory."""
-    parent = report_file.parent
-    if (
-        parent.name == "rfdetr"
-        and parent.parent.name == "object_detectors"
-        and parent.parent.parent.name == "detectors"
-    ):
-        return parent.parent.parent.parent
-    return parent
-
-
 def migrate_legacy_report(
     report_file: Path,
     *,
     force: bool = False,
-    exports_root: str | Path | None = None,
 ) -> tuple[bool, bool, list[Path]]:
     """Migrate one legacy report; return ``(written, skipped, new_paths)``."""
     payload = json.loads(report_file.read_text(encoding="utf-8"))
@@ -423,9 +410,8 @@ def migrate_legacy_report(
     result = write_model_report(paths, report_payload, force=force)
     new_paths.extend([paths.json_path, paths.html_path])
 
-    source_root = Path(exports_root) if exports_root is not None else _exports_root_for(report_file)
     source_paths = model_report_paths(
-        source_root / "models" / identity.source_report_base(batch_size)
+        artifact_path.parent / identity.source_report_base(batch_size)
     )
     source_payload = build_source_model_report(
         identity,
@@ -485,9 +471,7 @@ def main(argv: list[str] | None = None) -> int:
     written = skipped = 0
     for report_file in legacy:
         try:
-            did_write, did_skip, new_paths = migrate_legacy_report(
-                report_file, force=args.force, exports_root=root
-            )
+            did_write, did_skip, new_paths = migrate_legacy_report(report_file, force=args.force)
         except Exception as exc:
             print(f"error: {report_file}: {type(exc).__name__}: {exc}", file=sys.stderr)
             continue

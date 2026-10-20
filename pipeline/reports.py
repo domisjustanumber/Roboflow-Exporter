@@ -18,7 +18,13 @@ from skellybench import (
     write_model_overview,
 )
 from report_core import read_json, sha256_file
-from rf_detr.identity import RfdetrModelIdentity, checkpoint_provenance, onnx_model_id, source_model_id
+from rf_detr.identity import (
+    RfdetrModelIdentity,
+    checkpoint_provenance,
+    export_dir,
+    onnx_model_id,
+    source_model_id,
+)
 from rf_detr.model_report import build_onnx_model_report, build_source_model_report
 from skellybench import (
     benchmark_report_paths,
@@ -147,7 +153,7 @@ def ensure_source_model_report(
     command: Mapping[str, Any] | None = None,
 ) -> ModelReportWriteResult:
     """Generate the per-size/batch source-checkpoint model report."""
-    base = Path(exports_root) / "models" / identity.source_report_base(batch_size)
+    base = export_dir(exports_root) / identity.source_report_base(batch_size)
     paths = model_report_paths(base)
     identity_block = ModelReportIdentity(
         report_id=source_model_id(identity, batch_size),

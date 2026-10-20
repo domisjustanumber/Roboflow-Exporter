@@ -96,7 +96,7 @@ def test_migrate_legacy_report_writes_new_formats(tmp_path: Path) -> None:
     assert "library_path" not in json.dumps(payload)
     assert "C:/legacy" not in json.dumps(payload)
     assert "C:/plugins" not in json.dumps(payload)
-    source_paths = model_report_paths(tmp_path / "models" / "rfdetr-nano_b1_source")
+    source_paths = model_report_paths(tmp_path / "rfdetr-nano_b1_source")
     assert check_model_report(source_paths).complete
     assert any(path.name.endswith(".benchmark-migrated-rfdetr-nano_b1_fp32.json") for path in new_paths)
 
