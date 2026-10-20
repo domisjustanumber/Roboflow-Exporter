@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 
@@ -144,9 +145,8 @@ def test_build_ground_truth_maps_file_names_to_ids(tmp_path: Path) -> None:
     _make_split(tmp_path, count=3)
     annotation_file = tmp_path / "coco" / "annotations" / "instances_val2017.json"
 
-    coco, image_id_by_name = build_ground_truth(annotation_file)
+    image_id_by_name = build_ground_truth(annotation_file)
 
-    assert coco is not None
     assert image_id_by_name["000000000000.jpg"] == 1000
     assert image_id_by_name["000000000002.jpg"] == 1002
     assert len(image_id_by_name) == 3
@@ -167,8 +167,22 @@ def test_build_ground_truth_uses_the_annotation_id_not_the_stem(tmp_path: Path) 
         encoding="utf-8",
     )
 
-    _, image_id_by_name = build_ground_truth(annotation_file)
+    image_id_by_name = build_ground_truth(annotation_file)
     assert image_id_by_name == {"000000039769.jpg": 42}
+
+
+def test_build_ground_truth_rejects_invalid_json(tmp_path: Path) -> None:
+    annotation_file = tmp_path / "instances.json"
+    annotation_file.write_text("{not json", encoding="utf-8")
+    with pytest.raises(CocoDatasetError, match="cannot read"):
+        build_ground_truth(annotation_file)
+
+
+def test_build_ground_truth_rejects_non_object_payload(tmp_path: Path) -> None:
+    annotation_file = tmp_path / "instances.json"
+    annotation_file.write_text("[]", encoding="utf-8")
+    with pytest.raises(CocoDatasetError, match="contains no images"):
+        build_ground_truth(annotation_file)
 
 
 def test_build_ground_truth_rejects_an_empty_image_list(tmp_path: Path) -> None:
@@ -178,3 +192,23 @@ def test_build_ground_truth_rejects_an_empty_image_list(tmp_path: Path) -> None:
     )
     with pytest.raises(CocoDatasetError, match="contains no images"):
         build_ground_truth(annotation_file)
+
+
+def test_exporter_code_does_not_import_faster_coco_eval() -> None:
+    sources = [
+        source
+        for root in ("pipeline", "rf_detr", "onnx_runtime", "onnx_convert", "report_core", "scripts", "tests")
+        for source in Path(root).rglob("*.py")
+    ]
+    sources.append(Path("export_all.py"))
+    assert len(sources) >= 20, f"import scan found only {len(sources)} files"
+    offenders: list[str] = []
+    for source_file in sources:
+        tree = ast.parse(source_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                if any(alias.name.split(".")[0] == "faster_coco_eval" for alias in node.names):
+                    offenders.append(str(source_file))
+            elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "faster_coco_eval":
+                offenders.append(str(source_file))
+    assert not offenders, f"faster_coco_eval is imported by {sorted(set(offenders))}"

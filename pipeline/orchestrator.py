@@ -43,7 +43,7 @@ def _prepare_dataset(args: Any) -> tuple[Any | None, dict[str, int] | None]:
     dataset = ensure_validation_dataset(args.coco_root)
     image_id_by_name = None
     if not args.skip_validation and not args.benchmark_only:
-        _coco, image_id_by_name = build_ground_truth(dataset.annotation_file)
+        image_id_by_name = build_ground_truth(dataset.annotation_file)
     return dataset, image_id_by_name
 
 

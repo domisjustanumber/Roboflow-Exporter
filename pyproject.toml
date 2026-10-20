@@ -13,9 +13,9 @@ dependencies = [
     "numpy==2.5.4",
     "onnxconverter-common==1.16.0",
     "pyyaml==6.0.3",
-    "faster-coco-eval==1.8.0",
     "pillow==12.3.0",
-    "skellybench",
+    # The scoring extra installs faster-coco-eval. skellybench owns the pin.
+    "skellybench[scoring]",
 ]
 
 [dependency-groups]

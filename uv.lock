@@ -1444,7 +1444,6 @@ name = "roboflow-exporter"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
-    { name = "faster-coco-eval" },
     { name = "numpy" },
     { name = "onnx" },
     { name = "onnxconverter-common" },
@@ -1453,7 +1452,7 @@ dependencies = [
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "rfdetr" },
-    { name = "skellybench" },
+    { name = "skellybench", extra = ["scoring"] },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
@@ -1469,7 +1468,6 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "faster-coco-eval", specifier = "==1.8.0" },
     { name = "numpy", specifier = "==2.5.4" },
     { name = "onnx", specifier = "==1.23.2" },
     { name = "onnxconverter-common", specifier = "==1.16.0" },
@@ -1478,7 +1476,7 @@ requires-dist = [
     { name = "pillow", specifier = "==12.3.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "rfdetr", specifier = "==1.11.2" },
-    { name = "skellybench", git = "https://github.com/domisjustanumber/skellybench.git?rev=7eb6bde22917aac47b48ffe61c72abda4e85e1e6" },
+    { name = "skellybench", extras = ["scoring"], git = "https://github.com/domisjustanumber/skellybench.git?rev=7eb6bde22917aac47b48ffe61c72abda4e85e1e6" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==2.14.1+cu130", index = "https://download.pytorch.org/whl/cu130" },
     { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==0.29.1+cu130", index = "https://download.pytorch.org/whl/cu130" },
 ]
@@ -1596,6 +1594,11 @@ wheels = [
 name = "skellybench"
 version = "0.1.0"
 source = { git = "https://github.com/domisjustanumber/skellybench.git?rev=7eb6bde22917aac47b48ffe61c72abda4e85e1e6#7eb6bde22917aac47b48ffe61c72abda4e85e1e6" }
+
+[package.optional-dependencies]
+scoring = [
+    { name = "faster-coco-eval" },
+]
 
 [[package]]
 name = "supervision"

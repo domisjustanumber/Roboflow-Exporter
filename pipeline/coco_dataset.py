@@ -12,6 +12,7 @@ Root resolution precedence is CLI ``--coco-root`` > ``RF_EXPORTER_DATA_ROOT`` > 
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -129,21 +130,23 @@ def ensure_validation_dataset(
     )
 
 
-def build_ground_truth(annotation_file: str | Path) -> tuple[Any, dict[str, int]]:
+def build_ground_truth(annotation_file: str | Path) -> dict[str, int]:
     """Load the instances JSON once and build the ``file_name -> image_id`` map.
 
     The filename stem is **not** the COCO image id (``000000039769.jpg`` -> ``39769`` happens to
     match, but the mapping is authoritative and costs nothing to build).
     """
-    from faster_coco_eval import COCO
-
-    coco = COCO(str(annotation_file))
-    image_id_by_name = {
-        Path(image["file_name"]).name: int(image["id"]) for image in coco.dataset["images"]
-    }
-    if not image_id_by_name:
+    try:
+        with open(annotation_file, encoding="utf-8") as handle:
+            payload = json.load(handle)
+    except (OSError, json.JSONDecodeError) as exc:
+        raise CocoDatasetError(f"cannot read {annotation_file}: {exc}") from exc
+    images = payload.get("images") if isinstance(payload, dict) else None
+    if not isinstance(images, list) or not images:
         raise CocoDatasetError(f"{annotation_file} contains no images")
-    return coco, image_id_by_name
+    return {
+        Path(image["file_name"]).name: int(image["id"]) for image in images
+    }
 
 
 __all__ = [

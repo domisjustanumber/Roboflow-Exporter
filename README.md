@@ -63,6 +63,11 @@ An NVIDIA GPU and a compatible driver are necessary.
 Export tracing uses the CPU.
 Both accuracy passes use `cuda:0`.
 
+`skellybench[scoring]` supplies COCO scoring and report writing.
+`faster-coco-eval` is installed by that extra.
+The exporter parses annotations with the standard `json` module.
+It does not import `faster-coco-eval`.
+
 macOS uses CPU wheels.
 macOS cannot run accuracy validation because the contract requires CUDA.
 

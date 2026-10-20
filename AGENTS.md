@@ -158,6 +158,7 @@ Commit source changes and test changes in one logical change.
 - `onnx_convert` must not import RF-DETR or report code.
 - `export_all.py` must stay a thin CLI.
 - `pipeline` may connect all packages.
+- Only `skellybench` may import `faster_coco_eval`. The exporter parses annotations with `json`.
 
 Do not add an import that breaks these rules.
 
