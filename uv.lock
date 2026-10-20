@@ -1466,6 +1466,7 @@ dependencies = [
     { name = "pillow" },
     { name = "pyyaml" },
     { name = "rfdetr" },
+    { name = "skellybench" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
     { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
 ]
@@ -1502,6 +1503,7 @@ requires-dist = [
     { name = "pillow", specifier = "==12.3.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "rfdetr", specifier = "==1.11.2" },
+    { name = "skellybench", git = "https://github.com/domisjustanumber/skellybench.git?rev=7eb6bde22917aac47b48ffe61c72abda4e85e1e6" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==2.14.1+cu130", index = "https://download.pytorch.org/whl/cu130" },
     { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==0.29.1+cu130", index = "https://download.pytorch.org/whl/cu130" },
 ]
@@ -1621,6 +1623,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl", hash = "sha256:4721f391ed90541fddacab5acf947aa0d3dc7d27b2e1e8eda2be8970586c3274", size = 11050, upload-time = "2024-12-04T17:35:26.475Z" },
 ]
+
+[[package]]
+name = "skellybench"
+version = "0.1.0"
+source = { git = "https://github.com/domisjustanumber/skellybench.git?rev=7eb6bde22917aac47b48ffe61c72abda4e85e1e6#7eb6bde22917aac47b48ffe61c72abda4e85e1e6" }
 
 [[package]]
 name = "supervision"

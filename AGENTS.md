@@ -145,7 +145,7 @@ Commit source changes and test changes in one logical change.
 | `export_all.py` | Thin CLI |
 | `pipeline/` | Export, accuracy, benchmark, and report orchestration |
 | `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
-| `skellybench/` | Model and benchmark reports |
+| `skellybench` (external) | Model and benchmark reports |
 | `onnx_runtime/` | ONNX Runtime sessions, providers, preprocessing, and decode |
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | RF-DETR identity, export, source inference, decode, and report metadata |
@@ -154,6 +154,7 @@ Commit source changes and test changes in one logical change.
 ## 8. Dependency Rules
 
 - `skellybench` must use plain data.
+- Do not vendor `skellybench`. It is an external dependency.
 - `onnx_runtime` must not import `rf_detr` or `skellybench`.
 - `rf_detr` must not import `onnx_runtime`.
 - `onnx_convert` must not import RF-DETR or report code.
@@ -171,8 +172,10 @@ Read the contract before you change a module.
 - `rf_detr/DECODE_RULES.md`
 - `onnx_runtime/DECODE_RULES.md`
 - `onnx_convert/FP16_CONTRACT.md`
-- `skellybench/model_reports/MODEL_REPORT_CONTRACT.md`
-- `skellybench/README.md`
+- `skellybench` model report contract:
+  https://github.com/domisjustanumber/skellybench/blob/main/src/skellybench/model_reports/MODEL_REPORT_CONTRACT.md
+- `skellybench` documentation:
+  https://github.com/domisjustanumber/skellybench
 
 ## 10. Duplicated RF-DETR COCO Decoders
 

@@ -20,6 +20,7 @@ dependencies = [
     "pyyaml==6.0.3",
     "faster-coco-eval==1.8.0",
     "pillow==12.3.0",
+    "skellybench",
 ]
 
 [dependency-groups]
@@ -47,6 +48,8 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
+# v0.1.0. Pin the commit so a moved tag cannot change installed code.
+skellybench = { git = "https://github.com/domisjustanumber/skellybench.git", rev = "7eb6bde22917aac47b48ffe61c72abda4e85e1e6" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

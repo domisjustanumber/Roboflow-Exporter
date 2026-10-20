@@ -20,11 +20,8 @@ The exporter does not add normalization nodes to the graph.
 The code uses these modules:
 
 - `report_core/` contains atomic I/O, hashing, timestamps, and environment capture.
-- `skellybench/scoring/` contains COCO scoring and prediction sanitizing.
-- `skellybench/model_reports/` contains model-report schemas, checks, and lifecycle.
-- `skellybench/benchmark_reports/` contains benchmark reports, summaries, and benchmark indexes.
-- `skellybench/file_writer.py` contains shared atomic JSON and HTML writes.
-- `skellybench/html_reports/` contains HTML rendering and shared formatting.
+- `skellybench` is an external dependency that scores runs and writes reports.
+  See [skellybench](https://github.com/domisjustanumber/skellybench).
 - `onnx_runtime/` contains ONNX Runtime sessions, providers, preprocessing, inference, and decode.
 - `onnx_convert/` contains fp16 conversion and graph repairs.
 - `rf_detr/` contains RF-DETR identity, export, source inference, decode, and report metadata.
@@ -615,7 +612,7 @@ The `scenario` is `throughput_adaptive` or `accuracy_full_dataset`.
 The program never merges timings from different scenarios or timing scopes.
 
 `skellybench` writes model reports, benchmark reports, summaries, and cross-machine overviews.
-See [`skellybench/README.md`](skellybench/README.md) for the full data format and capability contract.
+See the [skellybench documentation](https://github.com/domisjustanumber/skellybench) for the full data format and capability contract.
 
 ## Known limitations
 
@@ -729,7 +726,7 @@ The numbers above are the target to beat.
 
 ```powershell
 uv run pytest
-uv run pytest tests/test_pipeline.py tests/test_model_reports.py tests/test_skellybench.py -v
+uv run pytest tests/test_pipeline.py tests/test_report_core.py -v
 ```
 
 Most tests are hermetic.
@@ -767,11 +764,7 @@ The new reports are the ONNX model report and the source model report.
 | `pipeline/` | Artifact staging, accuracy, benchmarks, model reports, summaries, and indexes |
 | `pipeline/coco_dataset.py` | COCO `val2017` discovery, validation, and image ID mapping |
 | `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
-| `skellybench/scoring/` | COCO scoring and prediction sanitizing |
-| `skellybench/model_reports/` | Model-report validation, identity checks, and lifecycle |
-| `skellybench/benchmark_reports/` | Benchmark reports, summaries, and benchmark indexes |
-| `skellybench/file_writer.py` | Shared atomic JSON and HTML writes |
-| `skellybench/html_reports/` | HTML rendering and shared formatting |
+| `skellybench` (external) | COCO scoring, model reports, benchmark reports, summaries, and indexes |
 | `onnx_runtime/` | ORT providers, sessions, preprocessing, inference, decode, and throughput |
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, and report metadata |

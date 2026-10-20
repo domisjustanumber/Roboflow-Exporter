@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -107,3 +108,18 @@ def test_project_version_defaults_to_repository() -> None:
 )
 def test_format_filesize_parametrized(size: int | None, expected: str) -> None:
     assert format_filesize(size) == expected
+
+
+def test_report_core_does_not_import_model_or_benchmark_frameworks() -> None:
+    banned = {"rf_detr", "onnx_runtime", "torch", "onnxruntime", "numpy", "skellybench"}
+    sources = sorted(Path("report_core").glob("*.py"))
+    assert len(sources) >= 5, f"import scan found only {len(sources)} files"
+    imported: set[str] = set()
+    for source_file in sources:
+        tree = ast.parse(source_file.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                imported.update(alias.name.split(".")[0] for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module.split(".")[0])
+    assert not (imported & banned), f"forbidden imports: {sorted(imported & banned)}"
