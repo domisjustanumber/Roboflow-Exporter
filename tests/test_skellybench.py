@@ -11,7 +11,10 @@ from typing import Any
 
 import pytest
 
-from report_core import sha256_file, sha256_text
+from skellybench._internal.formatting import format_filesize, format_number
+from skellybench._internal.hashing import describe_file, sha256_file, sha256_text
+from skellybench._internal.io import atomic_write_json, atomic_write_text, read_json
+from skellybench._internal.timestamps import iso_now, utc_now, utc_stamp
 from skellybench import (
     ACCURACY_SCENARIO,
     BENCHMARK_OVERVIEW_KIND,
@@ -745,7 +748,7 @@ def test_input_bundle_requires_normalized_package_names() -> None:
 
 
 def test_skellybench_does_not_import_frameworks() -> None:
-    banned = {"rf_detr", "onnx_runtime", "torch", "onnxruntime"}
+    banned = {"report_core", "rf_detr", "onnx_runtime", "torch", "onnxruntime"}
     for source_file in Path("skellybench").rglob("*.py"):
         tree = ast.parse(source_file.read_text(encoding="utf-8"))
         imported: set[str] = set()
@@ -766,6 +769,53 @@ def test_scoring_dependency_is_not_imported_at_module_scope() -> None:
         elif isinstance(node, ast.ImportFrom) and node.module:
             top_level.add(node.module.split(".")[0])
     assert "faster_coco_eval" not in top_level
+
+
+# --------------------------------------------------------------------------- internal helpers
+
+
+def test_internal_atomic_writes_round_trip_and_clean_temp_files(tmp_path: Path) -> None:
+    text_path = tmp_path / "nested" / "report.txt"
+    assert atomic_write_text(text_path, "hello\n") == text_path
+    assert text_path.read_text(encoding="utf-8") == "hello\n"
+    assert not list(text_path.parent.glob("*.tmp"))
+
+    json_path = tmp_path / "report.json"
+    payload = {"schema_version": 2, "values": [1, 2, 3]}
+    atomic_write_json(json_path, payload)
+    assert read_json(json_path) == payload
+
+
+def test_internal_read_json_treats_missing_or_invalid_as_absent(tmp_path: Path) -> None:
+    assert read_json(tmp_path / "missing.json") is None
+    invalid = tmp_path / "invalid.json"
+    invalid.write_text("{not json", encoding="utf-8")
+    assert read_json(invalid) is None
+
+
+def test_internal_describe_file_hides_local_path(tmp_path: Path) -> None:
+    artifact = tmp_path / "rfdetr-nano_b1_fp32.onnx"
+    artifact.write_bytes(b"onnx")
+    assert describe_file(artifact) == {
+        "filename": "rfdetr-nano_b1_fp32.onnx",
+        "size_bytes": 4,
+        "filesize_human": "4 B",
+        "sha256": sha256_file(artifact),
+    }
+
+
+def test_internal_timestamps_are_utc_and_windows_safe() -> None:
+    assert utc_now().tzinfo is not None
+    assert utc_stamp(STAMP) == "20261019T123456Z"
+    assert ":" not in utc_stamp(STAMP)
+    assert iso_now().endswith("+00:00")
+
+
+def test_internal_format_helpers() -> None:
+    assert format_filesize(None) == "n/a"
+    assert format_filesize(1536) == "1.5 KB"
+    assert format_number(1.2345, 2) == "1.23"
+    assert format_number(None) == "n/a"
 
 
 def test_report_ids_are_windows_safe() -> None:
