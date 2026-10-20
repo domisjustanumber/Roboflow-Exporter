@@ -236,7 +236,7 @@ def _legacy_benchmark_report(
 
     artifact_sha = str(artifact.get("artifact_sha256") or "")
     hardware_id = str((results[0].get("hardware_id") if results else "") or "legacy-hardware")
-    run_id = f"migrated-{identity.artifact_stem(batch_size, precision)}"
+    run_id = identity.artifact_stem(batch_size, precision)
     environment = _standard_environment(_strip_local_paths(legacy.get("environment") or {}))
     environment["hardware"]["id"] = hardware_id
     environment["hardware"]["hardware_id"] = hardware_id
