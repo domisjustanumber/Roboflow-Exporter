@@ -33,7 +33,6 @@ DEFAULT_TRACKED_PACKAGES: tuple[str, ...] = (
     "numpy",
     "torch",
     "torchvision",
-    "faster-coco-eval",
     "pillow",
 )
 

@@ -17,7 +17,6 @@ DEFAULT_TRACKED_PACKAGES: tuple[str, ...] = (
     "numpy",
     "torch",
     "torchvision",
-    "faster-coco-eval",
 )
 """Packages relevant to generic model reports; callers may pass a larger set."""
 
