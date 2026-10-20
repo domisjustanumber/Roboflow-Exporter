@@ -288,7 +288,7 @@ The model report compares AP with the parent:
 
 The two COCO decoders are independent copies.
 You must copy a decode change in `onnx_runtime/convert_rf_detr_coco.py` to `rf_detr/coco_format.py` in the same change.
-See `AGENTS.md`.
+See `rf_detr/DECODE_RULES.md`.
 
 ## Benchmarking
 
