@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from model_reports import (
+from skellybench import (
     ModelReportIdentity,
     ModelReportPaths,
     ModelReportWriteResult,

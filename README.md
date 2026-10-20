@@ -20,8 +20,11 @@ The exporter does not add normalization nodes to the graph.
 The code uses these modules:
 
 - `report_core/` contains atomic I/O, hashing, timestamps, and environment capture.
-- `model_reports/` contains the model report schema, the generate-once gate, HTML, and the overview.
-- `skellybench/` contains the benchmark schema, capabilities, scoring, reports, summaries, and index.
+- `skellybench/scoring/` contains COCO scoring and prediction sanitizing.
+- `skellybench/model_reports/` contains model-report schemas, checks, and lifecycle.
+- `skellybench/benchmark_reports/` contains benchmark reports, summaries, and benchmark indexes.
+- `skellybench/file_writer.py` contains shared atomic JSON and HTML writes.
+- `skellybench/html_reports/` contains HTML rendering and shared formatting.
 - `onnx_runtime/` contains ONNX Runtime sessions, providers, preprocessing, inference, and decode.
 - `onnx_convert/` contains fp16 conversion and graph repairs.
 - `rf_detr/` contains RF-DETR identity, export, source inference, decode, and report metadata.
@@ -590,6 +593,11 @@ The decoder default `-1` drops category 90, which is toothbrush.
 - `scoring.accuracy`: exactly two passes, `python` and `onnx`, on the source benchmark device. It has metrics and Python-vs-ONNX deltas.
 - `scoring.performance`: embedded benchmark snapshots. The snapshots have run metadata, protocol, hardware, runner, software, provider details, and timing records.
 
+Schema v2 stores hardware under `hardware` and Python/package versions under `libraries`.
+Each package uses a normalized distribution name and a version string.
+Model reports use the same blocks under `environment`.
+Schema v1 inputs and reports remain readable.
+
 A model report never embeds raw predictions.
 Reports use filenames, hashes, and counts.
 Reports do not contain local paths.
@@ -606,7 +614,7 @@ It never contains accuracy metrics.
 The `scenario` is `throughput_adaptive` or `accuracy_full_dataset`.
 The program never merges timings from different scenarios or timing scopes.
 
-`skellybench` writes the schema, scoring, HTML, summaries, and cross-machine index.
+`skellybench` writes model reports, benchmark reports, summaries, and cross-machine overviews.
 See [`skellybench/README.md`](skellybench/README.md) for the full data format and capability contract.
 
 ## Known limitations
@@ -759,8 +767,11 @@ The new reports are the ONNX model report and the source model report.
 | `pipeline/` | Artifact staging, accuracy, benchmarks, model reports, summaries, and indexes |
 | `pipeline/coco_dataset.py` | COCO `val2017` discovery, validation, and image ID mapping |
 | `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
-| `model_reports/` | Model report schema, generate-once gate, HTML, and overview |
-| `skellybench/` | Benchmark schema, capabilities, scoring, reports, summary, and index |
+| `skellybench/scoring/` | COCO scoring and prediction sanitizing |
+| `skellybench/model_reports/` | Model-report validation, identity checks, and lifecycle |
+| `skellybench/benchmark_reports/` | Benchmark reports, summaries, and benchmark indexes |
+| `skellybench/file_writer.py` | Shared atomic JSON and HTML writes |
+| `skellybench/html_reports/` | HTML rendering and shared formatting |
 | `onnx_runtime/` | ORT providers, sessions, preprocessing, inference, decode, and throughput |
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, and report metadata |

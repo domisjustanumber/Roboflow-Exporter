@@ -2,31 +2,20 @@
 
 from __future__ import annotations
 
-import html
 import json
 from collections.abc import Iterable, Mapping
 from typing import Any
 
 from report_core import format_filesize, format_number
 
-from .schema import MODEL_OVERVIEW_KIND
-
-
-def _escape(value: Any) -> str:
-    return html.escape("" if value is None else str(value))
+from ..model_reports.schema import MODEL_OVERVIEW_KIND
+from .common import escape as _escape
+from .common import table as _table
 
 
 def _json_details(value: Any, summary: str) -> str:
     rendered = _escape(json.dumps(value, indent=2, sort_keys=True))
     return f"<details><summary>{_escape(summary)}</summary><pre>{rendered}</pre></details>"
-
-
-def _table(caption: str, rows: Iterable[tuple[Any, Any]]) -> str:
-    body = "".join(
-        f'<tr><th scope="row">{_escape(name)}</th><td>{_escape(value)}</td></tr>'
-        for name, value in rows
-    )
-    return f"<table><caption>{_escape(caption)}</caption><tbody>{body}</tbody></table>"
 
 
 def _model_rows(payload: Mapping[str, Any]) -> list[tuple[Any, Any]]:
@@ -236,13 +225,44 @@ def render_model_report_html(payload: Mapping[str, Any]) -> str:
         accuracy_html = "<p>Accuracy not measured.</p>"
 
     environment = payload.get("environment") or {}
-    packages = environment.get("packages") or {}
-    environment_rows = [
-        ("Python", environment.get("python")),
-        ("Platform", environment.get("platform")),
-        ("Machine", environment.get("machine")),
-        *sorted((str(name), str(version)) for name, version in packages.items()),
-    ]
+    hardware = environment.get("hardware") or {}
+    libraries = environment.get("libraries") or {}
+    if libraries:
+        python = libraries.get("python") or {}
+        os_info = hardware.get("os") or {}
+        cpu = hardware.get("cpu") or {}
+        environment_rows = [
+            ("Python", f"{python.get('implementation', '')} {python.get('version', '')}".strip()),
+            ("Machine", hardware.get("label") or hardware.get("id")),
+            ("Hardware ID", hardware.get("hardware_id")),
+            ("Operating system", " ".join(str(os_info.get(key) or "") for key in ("name", "version", "arch")).strip()),
+            ("CPU", cpu.get("model")),
+        ]
+        memory = hardware.get("memory") or {}
+        if memory.get("total_mb") is not None:
+            environment_rows.append(("Memory (MB)", memory["total_mb"]))
+        for index, gpu in enumerate(hardware.get("gpus") or []):
+            environment_rows.append(
+                (
+                    f"GPU {index}",
+                    " · ".join(
+                        str(gpu.get(key) or "")
+                        for key in ("name", "driver", "vram_mb")
+                        if gpu.get(key) is not None
+                    ),
+                )
+            )
+        packages = libraries.get("packages") or {}
+    else:
+        packages = environment.get("packages") or {}
+        environment_rows = [
+            ("Python", environment.get("python")),
+            ("Platform", environment.get("platform")),
+            ("Machine", environment.get("machine")),
+        ]
+    environment_rows.extend(
+        (str(name), str(version)) for name, version in sorted(packages.items())
+    )
 
     return f"""<!doctype html>
 <html lang="en">
@@ -276,7 +296,7 @@ def render_model_report_html(payload: Mapping[str, Any]) -> str:
 <h2>Performance</h2>
 {_performance_tables(performance)}
 <h2>Environment</h2>
-{_table("Interpreter and packages", environment_rows)}
+{_table("Hardware and library versions", environment_rows)}
 </body>
 </html>
 """

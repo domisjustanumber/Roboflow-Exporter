@@ -10,10 +10,11 @@ from typing import Any
 
 import pytest
 
-from model_reports import (
+from skellybench import (
     ACCURACY_SCENARIO,
     MODEL_OVERVIEW_KIND,
     MODEL_REPORT_KIND,
+    MODEL_REPORT_SCHEMA_VERSION,
     THROUGHPUT_SCENARIO,
     ModelReportIdentity,
     ModelReportValidationError,
@@ -31,7 +32,7 @@ from model_reports import (
     write_model_overview,
     write_model_report,
 )
-from model_reports.html import render_model_overview_html, render_model_report_html
+from skellybench.html_reports.model import render_model_overview_html, render_model_report_html
 
 STAMP = datetime(2026, 10, 19, 12, 34, 56, tzinfo=UTC)
 SHA = "a" * 64
@@ -185,6 +186,28 @@ def _performance(run_id: str = "run-1") -> dict[str, Any]:
     }
 
 
+def _environment() -> dict[str, Any]:
+    return {
+        "hardware": {
+            "id": "sha256:" + "1" * 64,
+            "label": "test-machine",
+            "hardware_id": "sha256:" + "2" * 64,
+            "os": {
+                "family": "windows",
+                "name": "Windows 11",
+                "version": "10.0",
+                "arch": "AMD64",
+            },
+            "cpu": {"model": "Test CPU", "arch": "AMD64", "logical_cores": 8},
+            "gpus": [],
+        },
+        "libraries": {
+            "python": {"implementation": "CPython", "version": "3.14.0"},
+            "packages": {"pytest": "9.1.1"},
+        },
+    }
+
+
 def _payload(
     *,
     report_id: str = REPORT_ID,
@@ -199,7 +222,7 @@ def _payload(
         provenance=provenance or _provenance(),
         accuracy=accuracy if accuracy is not None else _accuracy(),
         performance=performance if performance is not None else _performance(),
-        environment={"python": "3.14.0", "platform": "test", "packages": {"pytest": "9.1.1"}},
+        environment=_environment(),
         generated_at=STAMP,
     )
 
@@ -218,10 +241,23 @@ def test_build_model_report_is_valid_and_contains_both_sections() -> None:
     payload = _payload()
     validate_model_report(payload)
     assert payload["kind"] == MODEL_REPORT_KIND
-    assert payload["schema_version"] == 1
+    assert payload["schema_version"] == MODEL_REPORT_SCHEMA_VERSION
     assert payload["report_id"] == REPORT_ID
     assert payload["scoring"]["accuracy"]["status"] == "measured"
     assert payload["scoring"]["performance"]["benchmarks"][0]["run_id"] == "run-1"
+    assert set(payload["environment"]) == {"hardware", "libraries"}
+    assert payload["environment"]["libraries"]["python"]["version"] == "3.14.0"
+
+
+def test_model_report_reads_legacy_environment() -> None:
+    payload = _payload()
+    payload["schema_version"] = 1
+    payload["environment"] = {
+        "python": "3.14.0",
+        "platform": "test",
+        "packages": {"pytest": "9.1.1"},
+    }
+    validate_model_report(payload)
 
 
 def test_build_without_accuracy_is_valid_but_not_measured() -> None:
@@ -229,7 +265,7 @@ def test_build_without_accuracy_is_valid_but_not_measured() -> None:
         report_id="rfdetr-nano_b1_source",
         model=_model(runtime="rfdetr", precision="source", artifact={"filename": "rf-detr-nano.pth"}),
         provenance=_provenance(),
-        environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        environment=_environment(),
         generated_at=STAMP,
     )
     assert "accuracy" not in payload["scoring"]
@@ -440,7 +476,7 @@ def test_writer_rejects_payload_that_lacks_required_accuracy(tmp_path: Path) -> 
         report_id=REPORT_ID,
         model=_model(),
         provenance=_provenance(),
-        environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        environment=_environment(),
         generated_at=STAMP,
     )
     with pytest.raises(ModelReportValidationError, match="accuracy section"):
@@ -468,7 +504,7 @@ def test_required_performance_gate(tmp_path: Path) -> None:
         model=_model(),
         provenance=_provenance(),
         accuracy=_accuracy(),
-        environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        environment=_environment(),
         generated_at=STAMP,
     )
     write_model_report(paths, payload)
@@ -568,8 +604,8 @@ def test_write_model_overview_writes_json_and_html(tmp_path: Path) -> None:
 
 
 def test_report_packages_do_not_import_model_or_benchmark_frameworks() -> None:
-    banned = {"rf_detr", "onnx_runtime", "skellybench", "torch", "onnxruntime", "numpy"}
-    roots = [Path("report_core"), Path("model_reports")]
+    banned = {"rf_detr", "onnx_runtime", "torch", "onnxruntime", "numpy"}
+    roots = [Path("report_core"), Path("skellybench")]
     imported: set[str] = set()
     for root in roots:
         for source_file in root.glob("*.py"):

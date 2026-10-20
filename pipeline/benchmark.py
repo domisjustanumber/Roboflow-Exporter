@@ -237,8 +237,8 @@ def run_benchmark(
                     ep_plugin=ep_plugin,
                     input_signature_id=model["input_signature_id"],
                 )
-                if provider_key in {"cuda", "tensorrt_rtx"} and (run.get("machine") or {}).get("gpus"):
-                    record["device"] = (run["machine"]["gpus"] or [None])[0]
+                if provider_key in {"cuda", "tensorrt_rtx"} and (run.get("hardware") or {}).get("gpus"):
+                    record["device"] = (run["hardware"]["gpus"] or [None])[0]
                 records.append(record)
             except Exception as exc:
                 unavailable.append(
@@ -279,7 +279,7 @@ def _model_report_link(
     batch_size: int,
     precision: str,
 ) -> dict[str, Any]:
-    from model_reports import model_report_paths
+    from skellybench import model_report_paths
 
     from rf_detr.identity import onnx_model_id
 

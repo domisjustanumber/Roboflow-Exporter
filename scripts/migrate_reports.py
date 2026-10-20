@@ -28,14 +28,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from model_reports import (
+from skellybench import (
     ModelReportIdentity,
     build_model_report,
     check_model_report,
     model_report_paths,
     write_model_report,
 )
-from report_core import collect_environment, describe_file
+from report_core import describe_file
 from rf_detr.identity import checkpoint_provenance, identity_for, source_model_id
 from rf_detr.model_report import DEFAULT_TRACKED_PACKAGES, build_source_model_report, rfdetr_provenance
 from skellybench import (
@@ -44,6 +44,7 @@ from skellybench import (
     benchmark_report_paths,
     build_benchmark_report,
     comparison_key,
+    detect_libraries,
     input_signature_id,
     write_benchmark_report,
 )
@@ -95,6 +96,47 @@ def _strip_local_paths(value: Any) -> Any:
     if isinstance(value, list):
         return [_strip_local_paths(item) for item in value]
     return value
+
+
+def _standard_environment(value: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Convert legacy environment fields to the current hardware/library structure."""
+    legacy = value or {}
+    detected_libraries = detect_libraries(DEFAULT_TRACKED_PACKAGES)
+    packages = legacy.get("packages")
+    versions = dict(detected_libraries["packages"])
+    if isinstance(packages, Mapping):
+        versions.update(
+            {
+                re.sub(r"[-_.]+", "-", str(name)).lower(): str(version)
+                for name, version in packages.items()
+            }
+        )
+    machine_arch = str(legacy.get("machine") or "unknown")
+    return {
+        "hardware": {
+            "id": "legacy-hardware",
+            "hardware_id": "legacy-hardware",
+            "label": "legacy report",
+            "os": {
+                "family": "unknown",
+                "name": str(legacy.get("platform") or "unknown"),
+                "version": "unknown",
+                "arch": machine_arch,
+            },
+            "cpu": {"model": "unknown", "arch": machine_arch},
+            "gpus": [],
+        },
+        "libraries": {
+            "python": {
+                "implementation": str(
+                    legacy.get("python_implementation")
+                    or detected_libraries["python"]["implementation"]
+                ),
+                "version": str(legacy.get("python") or detected_libraries["python"]["version"]),
+            },
+            "packages": versions,
+        },
+    }
 
 
 def _identity_from_artifact(artifact: Mapping[str, Any]) -> Any:
@@ -195,25 +237,16 @@ def _legacy_benchmark_report(
     artifact_sha = str(artifact.get("artifact_sha256") or "")
     hardware_id = str((results[0].get("hardware_id") if results else "") or "legacy-hardware")
     run_id = f"migrated-{identity.artifact_stem(batch_size, precision)}"
-    environment = _strip_local_paths(legacy.get("environment") or {})
+    environment = _standard_environment(_strip_local_paths(legacy.get("environment") or {}))
+    environment["hardware"]["id"] = hardware_id
+    environment["hardware"]["hardware_id"] = hardware_id
     run = {
         "run_id": run_id,
         "started_at": legacy.get("generated_at") or datetime.now(UTC).isoformat(),
         "command": {"display": "migrated legacy report"},
         "runner": {"user": "legacy-migration", "label": "legacy"},
-        "machine": {
-            "id": hardware_id,
-            "hardware_id": hardware_id,
-            "label": "legacy report",
-            "os": {},
-            "cpu": {},
-            "memory": {},
-            "gpus": [],
-        },
-        "software": {
-            "python": environment.get("python", "unknown"),
-            "packages": environment.get("packages", {}),
-        },
+        "hardware": environment["hardware"],
+        "libraries": environment["libraries"],
     }
     model = {
         "id": identity.model_id,
@@ -383,7 +416,7 @@ def migrate_legacy_report(
         provenance=rfdetr_provenance(identity, origin="onnx_model"),
         accuracy=accuracy,
         performance={"benchmarks": benchmarks},
-        environment=legacy.get("environment") or collect_environment(DEFAULT_TRACKED_PACKAGES),
+        environment=_standard_environment(legacy.get("environment")),
         generated_at=legacy.get("generated_at") or datetime.now(UTC).isoformat(),
     )
     report_payload["legacy"] = legacy
@@ -400,7 +433,7 @@ def migrate_legacy_report(
         accuracy=accuracy,
         command={"display": "migrated legacy report"},
         config={"scenario": "none"},
-        environment=legacy.get("environment") or collect_environment(DEFAULT_TRACKED_PACKAGES),
+        environment=_standard_environment(legacy.get("environment")),
         generated_at=legacy.get("generated_at") or datetime.now(UTC).isoformat(),
     )
     source_identity = ModelReportIdentity(
@@ -481,7 +514,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"migrated: {written} written, {skipped} already complete")
 
     # Rebuild the indexes after migration.
-    from model_reports import write_model_overview
+    from skellybench import write_model_overview
     from skellybench import write_index
 
     write_model_overview(root)

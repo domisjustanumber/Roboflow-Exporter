@@ -12,7 +12,7 @@ import pytest
 from PIL import Image
 
 import pipeline.accuracy as accuracy_module
-from model_reports import (
+from skellybench import (
     ModelReportIdentity,
     build_model_report,
     check_model_report,
@@ -36,6 +36,27 @@ from skellybench import (
 from onnx_runtime.throughput import build_record
 
 SHA = "a" * 64
+
+
+def _hardware() -> dict[str, Any]:
+    return {
+        "id": "sha256:" + "1" * 64,
+        "hardware_id": "sha256:" + "2" * 64,
+        "os": {"family": "windows", "name": "Windows", "version": "test", "arch": "AMD64"},
+        "cpu": {"model": "Test CPU", "arch": "AMD64"},
+        "gpus": [],
+    }
+
+
+def _libraries() -> dict[str, Any]:
+    return {
+        "python": {"implementation": "CPython", "version": "3.14.0"},
+        "packages": {"onnxruntime": "1.31.0"},
+    }
+
+
+def _environment() -> dict[str, Any]:
+    return {"hardware": _hardware(), "libraries": _libraries()}
 
 
 def _dataset(tmp_path: Path) -> tuple[SimpleNamespace, dict[str, int], Path]:
@@ -129,14 +150,8 @@ def test_accuracy_run_scores_python_and_onnx_identically(
     artifact.write_bytes(b"onnx")
     run = {
         "run_id": "run-1-accuracy",
-        "machine": {
-            "id": "sha256:" + "1" * 64,
-            "hardware_id": "sha256:" + "2" * 64,
-            "os": {"family": "windows"},
-            "cpu": {"model": "test"},
-            "gpus": [],
-        },
-        "software": {"python": "3.14.0", "onnxruntime": "1.31.0", "packages": {}},
+        "hardware": _hardware(),
+        "libraries": _libraries(),
     }
     result = run_accuracy(
         identity_for("nano"),
@@ -197,7 +212,7 @@ def test_accuracy_run_marks_cuda_session_failure_unavailable(
         image_id_by_name=image_ids,
         prediction_dir=tmp_path / "predictions",
         artifact_sha256=SHA,
-        run={"run_id": "r", "machine": {}, "software": {}},
+        run={"run_id": "r", "hardware": {}, "libraries": {}},
     )
     assert result.accuracy["status"] == "unavailable"
     assert "CUDA unavailable" in result.accuracy["reason"]
@@ -251,7 +266,7 @@ def test_scoring_failure_fallback_has_report_safe_predictions(
         image_id_by_name=image_ids,
         prediction_dir=tmp_path / "predictions",
         artifact_sha256=SHA,
-        run={"run_id": "r", "machine": {}, "software": {}},
+        run={"run_id": "r", "hardware": {}, "libraries": {}},
     )
     assert result.accuracy["status"] == "unavailable"
     assert all("path" not in pass_entry["predictions"] for pass_entry in result.accuracy["passes"])
@@ -264,6 +279,9 @@ def test_make_run_context_strips_absolute_paths() -> None:
     )
     assert "C:/Users" not in " ".join(ctx["command"]["argv"])
     assert ctx["command"]["display"] == "export_all.py --exports-root exports"
+    assert "hardware" in ctx
+    assert "libraries" in ctx
+    assert ctx["libraries"]["python"]["version"]
 
 
 def test_ep_report_metadata_uses_only_library_basename() -> None:
@@ -338,7 +356,7 @@ def test_rebuild_reports_rewrites_model_and_benchmark_html(tmp_path: Path) -> No
             "artifact": {"filename": artifact.name, "sha256": SHA},
         },
         provenance={"origin": "onnx_model"},
-        environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        environment=_environment(),
         generated_at="2026-10-19T12:00:00+00:00",
     )
     write_model_report(paths, payload)
@@ -347,8 +365,8 @@ def test_rebuild_reports_rewrites_model_and_benchmark_html(tmp_path: Path) -> No
     report = build_benchmark_report(
         run={
             "run_id": "run-1",
-            "machine": {"id": "m", "hardware_id": "h"},
-            "software": {"python": "3.14.0"},
+            "hardware": _hardware(),
+            "libraries": _libraries(),
             "runner": {"user": "Dom"},
         },
         model={
@@ -423,7 +441,7 @@ def test_rebuild_reports_restores_missing_benchmark_from_snapshot(tmp_path: Path
             "artifact": {"filename": artifact.name, "sha256": SHA},
         },
         provenance={"origin": "onnx_model"},
-        environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        environment=_environment(),
         performance={"benchmarks": [entry]},
         generated_at="2026-10-19T12:00:00+00:00",
     )
@@ -439,8 +457,8 @@ def _benchmark_payload(artifact: Path) -> dict[str, Any]:
     return build_benchmark_report(
         run={
             "run_id": "run-1",
-            "machine": {"id": "m", "hardware_id": "h"},
-            "software": {"python": "3.14.0"},
+            "hardware": _hardware(),
+            "libraries": _libraries(),
             "runner": {"user": "Dom"},
         },
         model={
@@ -491,7 +509,7 @@ def test_benchmark_runs_do_not_modify_model_reports(tmp_path: Path) -> None:
             "artifact": {"filename": artifact.name, "sha256": SHA},
         },
         provenance={"origin": "onnx_model"},
-        environment={"python": "3.14.0", "platform": "test", "packages": {}},
+        environment=_environment(),
         generated_at="2026-10-19T12:00:00+00:00",
     )
     write_model_report(paths, payload)

@@ -7,9 +7,14 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from report_core import collect_environment, describe_file, project_version
+from report_core import describe_file, project_version
 
-from model_reports import ModelReportIdentity, build_model_report
+from skellybench import (
+    ModelReportIdentity,
+    build_model_report,
+    detect_hardware,
+    detect_libraries,
+)
 
 from .identity import (
     RfdetrModelIdentity,
@@ -156,7 +161,12 @@ def build_onnx_model_report(
         provenance=rfdetr_provenance(identity, origin="onnx_model", command=command, config=config),
         accuracy=accuracy,
         performance=performance,
-        environment=dict(environment) if environment is not None else collect_environment(DEFAULT_TRACKED_PACKAGES),
+        environment=dict(environment)
+        if environment is not None
+        else {
+            "hardware": detect_hardware(),
+            "libraries": detect_libraries(DEFAULT_TRACKED_PACKAGES),
+        },
         generated_at=generated_at,
     )
 
@@ -184,7 +194,12 @@ def build_source_model_report(
         provenance=rfdetr_provenance(identity, origin="python_model", command=command, config=config),
         accuracy=accuracy,
         performance=performance,
-        environment=dict(environment) if environment is not None else collect_environment(DEFAULT_TRACKED_PACKAGES),
+        environment=dict(environment)
+        if environment is not None
+        else {
+            "hardware": detect_hardware(),
+            "libraries": detect_libraries(DEFAULT_TRACKED_PACKAGES),
+        },
         generated_at=generated_at,
     )
 

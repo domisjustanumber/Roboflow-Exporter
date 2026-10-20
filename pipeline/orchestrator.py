@@ -283,7 +283,7 @@ def execute(args: Any, variants: Sequence[Any], *, argv: Sequence[str] | None = 
             report_files=[report.path for report in throughput_reports.values()],
             output_root=args.exports_root,
         )
-    from model_reports import write_model_overview
+    from skellybench import write_model_overview
 
     write_model_overview(args.exports_root)
     LOGGER.info("done: %d artifact(s)", len(artifacts))

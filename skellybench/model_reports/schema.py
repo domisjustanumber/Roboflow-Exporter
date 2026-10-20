@@ -20,9 +20,18 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from report_core import DEFAULT_TRACKED_PACKAGES, collect_environment, iso_now
+from report_core import iso_now
 
-MODEL_REPORT_SCHEMA_VERSION = 1
+from ..hardware import DEFAULT_SOFTWARE_PACKAGES, detect_hardware, detect_libraries
+from ..schema import (
+    SKELLYBENCH_SCHEMA_VERSION,
+    SkellybenchValidationError,
+    validate_hardware,
+    validate_libraries,
+)
+
+MODEL_REPORT_SCHEMA_VERSION = SKELLYBENCH_SCHEMA_VERSION
+_LEGACY_MODEL_REPORT_SCHEMA_VERSION = 1
 MODEL_REPORT_KIND = "model_report"
 MODEL_OVERVIEW_KIND = "model_report_overview"
 
@@ -408,7 +417,7 @@ def validate_model_report(payload: Any) -> None:
     """Validate a model-report payload, raising :class:`ModelReportValidationError` on failure."""
     payload_map = _require_mapping(payload, "report")
     schema_version = _require_int(payload_map.get("schema_version"), "schema_version", minimum=1)
-    if schema_version != MODEL_REPORT_SCHEMA_VERSION:
+    if schema_version not in {MODEL_REPORT_SCHEMA_VERSION, _LEGACY_MODEL_REPORT_SCHEMA_VERSION}:
         raise _error(
             "schema_version",
             f"expected {MODEL_REPORT_SCHEMA_VERSION}, got {schema_version}",
@@ -433,8 +442,15 @@ def validate_model_report(payload: Any) -> None:
         raise _error("scoring", "must contain an accuracy or performance section")
 
     environment = _require_mapping(payload_map.get("environment"), "environment")
-    if "packages" in environment:
-        _require_mapping(environment["packages"], "environment.packages")
+    if schema_version == _LEGACY_MODEL_REPORT_SCHEMA_VERSION:
+        if "packages" in environment:
+            _require_mapping(environment["packages"], "environment.packages")
+    else:
+        try:
+            validate_hardware(environment.get("hardware"), "environment.hardware")
+            validate_libraries(environment.get("libraries"), "environment.libraries")
+        except SkellybenchValidationError as exc:
+            raise ModelReportValidationError(str(exc)) from exc
     if "run_history" in payload_map:
         _require_sequence(payload_map["run_history"], "run_history")
 
@@ -492,9 +508,14 @@ def build_model_report(
         "scoring": scoring,
         "environment": copy.deepcopy(dict(environment))
         if environment is not None
-        else collect_environment(
-            tracked_packages if tracked_packages is not None else DEFAULT_TRACKED_PACKAGES
-        ),
+        else {
+            "hardware": detect_hardware(),
+            "libraries": detect_libraries(
+                tracked_packages
+                if tracked_packages is not None
+                else DEFAULT_SOFTWARE_PACKAGES
+            ),
+        },
     }
     validate_model_report(payload)
     return payload

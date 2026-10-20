@@ -6,9 +6,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from report_core import atomic_write_json, atomic_write_text, describe_file, read_json, utc_now
+from report_core import describe_file, read_json, utc_now
 
-from .html import render_model_overview_html
+from ..file_writer import write_html_file, write_json_file
+from ..html_reports.model import render_model_overview_html
 from .paths import (
     MODEL_OVERVIEW_STEM,
     MODEL_REPORT_JSON_SUFFIX,
@@ -162,8 +163,8 @@ def write_model_overview(
     """Rebuild the model overview from disk and write its JSON and HTML files."""
     payload = build_model_overview(exports_root, generated_at=generated_at)
     json_path, html_path = model_overview_paths(exports_root, generated_at)
-    atomic_write_json(json_path, payload)
-    atomic_write_text(html_path, render_model_overview_html(payload))
+    write_json_file(json_path, payload)
+    write_html_file(html_path, render_model_overview_html(payload))
     return json_path, html_path
 
 

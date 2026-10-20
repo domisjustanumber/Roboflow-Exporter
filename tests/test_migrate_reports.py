@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from model_reports import check_model_report, model_report_paths
+from skellybench import check_model_report, model_report_paths
 from report_core import sha256_file
 from scripts.migrate_reports import main, migrate_legacy_report
 

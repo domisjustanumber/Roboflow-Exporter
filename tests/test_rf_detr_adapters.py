@@ -10,7 +10,7 @@ import pytest
 import torch
 from PIL import Image
 
-from model_reports import validate_model_report
+from skellybench import validate_model_report
 from rf_detr import (
     INTERNAL_BENCHMARK_DEVICE,
     INTERNAL_BENCHMARK_PROVIDER,
@@ -36,6 +36,22 @@ from rf_detr.preprocess import preprocess_to_nchw as python_preprocess_to_nchw
 from onnx_runtime.preprocess import preprocess_to_nchw as onnx_preprocess_to_nchw
 
 SHA = "a" * 64
+
+
+def _environment() -> dict[str, object]:
+    return {
+        "hardware": {
+            "id": "sha256:" + "1" * 64,
+            "hardware_id": "sha256:" + "2" * 64,
+            "os": {"family": "test", "name": "test", "version": "test", "arch": "test"},
+            "cpu": {"model": "test", "arch": "test"},
+            "gpus": [],
+        },
+        "libraries": {
+            "python": {"implementation": "CPython", "version": "3.14.0"},
+            "packages": {},
+        },
+    }
 
 
 def test_identity_and_checkpoint_provenance() -> None:
@@ -271,7 +287,7 @@ def test_build_onnx_model_report_uses_upstream_provenance(tmp_path: Path) -> Non
         batch_size=1,
         precision="fp32",
         artifact_path=artifact,
-        environment={"python": "3.14.0", "packages": {}},
+        environment=_environment(),
         generated_at="2026-10-19T12:00:00+00:00",
     )
     validate_model_report(report)
@@ -287,7 +303,7 @@ def test_build_source_model_report_has_no_local_checkpoint_path(tmp_path: Path) 
     report = build_source_model_report(
         identity_for("nano"),
         batch_size=1,
-        environment={"python": "3.14.0", "packages": {}},
+        environment=_environment(),
         generated_at="2026-10-19T12:00:00+00:00",
     )
     validate_model_report(report)
@@ -317,7 +333,7 @@ def test_agents_md_requires_decoder_lockstep() -> None:
 
 
 def test_rf_detr_does_not_import_onnx_runtime_or_onnxruntime() -> None:
-    banned = {"onnx_runtime", "onnxruntime", "skellybench"}
+    banned = {"onnx_runtime", "onnxruntime"}
     for source_file in Path("rf_detr").glob("*.py"):
         tree = ast.parse(source_file.read_text(encoding="utf-8"))
         imported: set[str] = set()

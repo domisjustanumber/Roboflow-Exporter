@@ -318,7 +318,14 @@ def run_accuracy(
                 "provenance": {
                     "device": device["torch_device"],
                     "provider": device["ort_provider"],
-                    "tools": {"onnxruntime": (run.get("software") or {}).get("onnxruntime")},
+                    "tools": {
+                        "onnxruntime": (
+                            (run.get("libraries") or {}).get("packages", {}).get("onnxruntime")
+                            or (run.get("libraries") or {})
+                            .get("packages", {})
+                            .get("onnxruntime-gpu")
+                        )
+                    },
                 },
             },
         ],

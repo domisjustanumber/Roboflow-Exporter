@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from report_core import utc_now, utc_stamp
-from skellybench.hardware import detect_machine, detect_software, environment_id, runner_identity
+from skellybench.hardware import detect_hardware, detect_libraries, environment_id, runner_identity
 
 
 def make_run_id(args: Any) -> str:
@@ -40,10 +40,10 @@ def make_run_context(
     argv: Sequence[str] | None = None,
     run_id: str | None = None,
 ) -> dict[str, Any]:
-    """Build the shared run/machine/software context."""
-    machine = detect_machine()
-    runner = runner_identity(machine_id=machine["id"])
-    software = detect_software()
+    """Build the shared run/hardware/libraries context."""
+    hardware = detect_hardware()
+    runner = runner_identity(hardware_id=hardware["id"])
+    libraries = detect_libraries()
     command_argv = _sanitize_command(argv if argv is not None else sys.argv[1:])
     command = {
         "argv": command_argv,
@@ -54,8 +54,8 @@ def make_run_context(
         "started_at": utc_now().isoformat(),
         "command": command,
         "runner": runner,
-        "machine": machine,
-        "software": software,
+        "hardware": hardware,
+        "libraries": libraries,
         "labels": {
             "location": "local",
             "model_family": "rfdetr",
@@ -72,11 +72,11 @@ def finish_run_context(run: dict[str, Any]) -> dict[str, Any]:
 
 def hardware_environment_ids(run: MappingLike) -> tuple[str, str]:
     """Return ``(hardware_id, environment_id)`` from a run context."""
-    machine = run.get("machine") or {}
-    software = run.get("software") or {}
-    hardware = str(machine.get("hardware_id") or machine.get("id") or "")
-    environment = environment_id(machine, software) if machine and software else ""
-    return hardware, environment
+    hardware = run.get("hardware") or {}
+    libraries = run.get("libraries") or {}
+    hardware_id = str(hardware.get("hardware_id") or hardware.get("id") or "")
+    environment = environment_id(hardware, libraries) if hardware and libraries else ""
+    return hardware_id, environment
 
 
 MappingLike = dict[str, Any]

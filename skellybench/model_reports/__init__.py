@@ -1,8 +1,7 @@
 """Model reports: provenance plus apples-to-apples scoring for one model artifact.
 
-This package is intentionally independent of RF-DETR, ONNX Runtime, and the benchmark
-implementation. Export adapters supply plain dictionaries; the package validates, writes, skips
-complete reports, and builds the on-disk overview.
+Export adapters supply plain dictionaries. The package validates, writes, skips complete reports,
+and builds the on-disk overview.
 """
 
 from __future__ import annotations

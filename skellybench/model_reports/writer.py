@@ -7,14 +7,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from report_core import atomic_write_json, atomic_write_text, read_json
+from report_core import read_json
 
+from ..file_writer import write_html_file, write_json_file
+from ..html_reports.model import render_model_report_html
 from .completeness import (
     check_model_report,
     model_report_requirement_error,
     read_model_report,
 )
-from .html import render_model_report_html
 from .paths import MODEL_REPORT_HTML_SUFFIX, MODEL_REPORT_JSON_SUFFIX, ModelReportPaths
 from .schema import (
     ModelReportIdentity,
@@ -83,8 +84,8 @@ def write_model_report(
             payload=check.payload,
         )
 
-    atomic_write_json(paths.json_path, payload)
-    atomic_write_text(paths.html_path, render_model_report_html(payload))
+    write_json_file(paths.json_path, payload)
+    write_html_file(paths.html_path, render_model_report_html(payload))
     return ModelReportWriteResult(
         paths=paths,
         written=True,
@@ -146,7 +147,7 @@ def render_model_report_file(paths: ModelReportPaths) -> Path:
     if payload is None:
         raise ModelReportValidationError(f"{paths.json_path}: model report JSON is missing or unparseable")
     validate_model_report(payload)
-    return atomic_write_text(paths.html_path, render_model_report_html(payload))
+    return write_html_file(paths.html_path, render_model_report_html(payload))
 
 
 def rewrite_model_report_html(exports_root: str | Path) -> int:
@@ -164,6 +165,6 @@ def rewrite_model_report_html(exports_root: str | Path) -> int:
         html_path = report_file.with_name(
             report_file.name[: -len(MODEL_REPORT_JSON_SUFFIX)] + MODEL_REPORT_HTML_SUFFIX
         )
-        atomic_write_text(html_path, render_model_report_html(payload))
+        write_html_file(html_path, render_model_report_html(payload))
         written += 1
     return written

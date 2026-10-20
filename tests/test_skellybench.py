@@ -31,8 +31,8 @@ from skellybench import (
     build_run_summary,
     capabilities,
     comparison_key,
-    detect_machine,
-    detect_software,
+    detect_hardware,
+    detect_libraries,
     environment_id,
     index_paths,
     input_signature_id,
@@ -79,6 +79,7 @@ def _machine() -> dict[str, Any]:
         "cpu": {
             "vendor": "intel",
             "model": "Test CPU",
+            "arch": "AMD64",
             "physical_cores": 8,
             "logical_cores": 16,
         },
@@ -96,13 +97,15 @@ def _machine() -> dict[str, Any]:
     }
 
 
-def _software() -> dict[str, Any]:
+def _libraries() -> dict[str, Any]:
     return {
-        "python": "3.14.0",
-        "onnxruntime": "1.31.0",
-        "numpy": "2.5.4",
-        "faster_coco_eval": "1.8.0",
-        "packages": {"pytest": "9.1.1"},
+        "python": {"implementation": "CPython", "version": "3.14.0"},
+        "packages": {
+            "onnxruntime": "1.31.0",
+            "numpy": "2.5.4",
+            "faster-coco-eval": "1.8.0",
+            "pytest": "9.1.1",
+        },
     }
 
 
@@ -113,8 +116,8 @@ def _run(run_id: str = "run-1") -> dict[str, Any]:
         "finished_at": "2026-10-19T12:10:00Z",
         "command": {"argv": ["python", "export_all.py"], "display": "python export_all.py"},
         "runner": {"user": "Dom", "label": "Dom", "hostname": "TEST-PC"},
-        "machine": _machine(),
-        "software": _software(),
+        "hardware": _machine(),
+        "libraries": _libraries(),
     }
 
 
@@ -335,7 +338,9 @@ def test_capabilities_contract_matches_schema() -> None:
     assert caps["performance"]["providers"] == list(PROVIDER_KEYS)
     assert caps["performance"]["scenarios"] == list(SCENARIOS)
     assert caps["metrics"]["metric_keys"] == list(COCO_STAT_KEYS)
-    assert caps["reports"]["writes_model_reports"] is False
+    assert caps["environment"]["hardware_fields"] == ["id", "hardware_id", "os", "cpu", "gpus"]
+    assert "packages" in caps["environment"]["library_fields"]
+    assert caps["reports"]["writes_model_reports"] is True
     assert caps["reports"]["throughput_only_benchmark_reports"] is True
     assert caps["accuracy"]["scoring_requires_annotation"] is True
     assert caps["accuracy"]["supports_precomputed_metrics"] is True
@@ -355,7 +360,7 @@ def test_capability_probe_and_readme_are_consistent() -> None:
     ):
         assert value in readme, f"{value!r} missing from README"
     assert supports("accuracy.supports_precomputed_metrics")
-    assert not supports("reports.writes_model_reports")
+    assert supports("reports.writes_model_reports")
     assert not supports("missing.capability")
 
 
@@ -371,6 +376,19 @@ def test_protocol_id_includes_scenario_and_signature() -> None:
 
 def test_input_bundle_validates() -> None:
     validate_input_bundle(_bundle())
+
+
+def test_input_bundle_reads_legacy_machine_and_software_fields() -> None:
+    bundle = _bundle()
+    bundle["schema_version"] = 1
+    bundle["run"]["machine"] = {
+        "id": "legacy-machine",
+        "hardware_id": "legacy-hardware",
+    }
+    bundle["run"]["software"] = {"python": "3.14.0"}
+    del bundle["run"]["hardware"]
+    del bundle["run"]["libraries"]
+    validate_input_bundle(bundle)
 
 
 def test_input_bundle_requires_exactly_two_accuracy_passes() -> None:
@@ -594,6 +612,19 @@ def test_benchmark_report_rejects_accuracy() -> None:
         validate_benchmark_report(report)
 
 
+def test_legacy_benchmark_report_keeps_environment_in_rendered_html() -> None:
+    report = _benchmark_report(Path("."))
+    report["schema_version"] = 1
+    run = report["run"]
+    run["machine"] = run.pop("hardware")
+    run["software"] = {"python": "3.14.0", "onnxruntime": "1.31.0"}
+    del run["libraries"]
+    validate_benchmark_report(report)
+    rendered = render_benchmark_report_html(report)
+    assert "test-machine" in rendered
+    assert "1.31.0" in rendered
+
+
 def test_report_html_escapes_model_and_machine_values() -> None:
     report = _benchmark_report(Path("."))
     report["model"]["id"] = "<script>alert(1)</script>"
@@ -688,19 +719,34 @@ def test_write_index(tmp_path: Path) -> None:
 
 
 def test_hardware_helpers_are_optional_and_stable() -> None:
-    machine = detect_machine()
-    assert machine["id"].startswith("sha256:")
-    assert machine["hardware_id"].startswith("sha256:")
-    software = detect_software(("pytest", "definitely-not-installed-xyz"))
-    assert software["python"]
-    assert software["packages"]["pytest"] != "not installed"
-    assert software["packages"]["definitely-not-installed-xyz"] == "not installed"
-    assert environment_id(machine, software).startswith("sha256:")
+    hardware = detect_hardware()
+    assert hardware["id"].startswith("sha256:")
+    assert hardware["hardware_id"].startswith("sha256:")
+    libraries = detect_libraries(("pytest", "definitely-not-installed-xyz"))
+    assert libraries["python"]["implementation"]
+    assert libraries["python"]["version"]
+    assert libraries["packages"]["pytest"] != "not installed"
+    assert libraries["packages"]["definitely-not-installed-xyz"] == "not installed"
+    assert environment_id(hardware, libraries).startswith("sha256:")
+
+
+def test_input_bundle_rejects_unstructured_library_versions() -> None:
+    bundle = _bundle()
+    bundle["run"]["libraries"]["python"] = "3.14.0"
+    with pytest.raises(SkellybenchValidationError, match="run.libraries.python"):
+        validate_input_bundle(bundle)
+
+
+def test_input_bundle_requires_normalized_package_names() -> None:
+    bundle = _bundle()
+    bundle["run"]["libraries"]["packages"]["Fast_Coco"] = "1.0"
+    with pytest.raises(SkellybenchValidationError, match="normalized distribution name"):
+        validate_input_bundle(bundle)
 
 
 def test_skellybench_does_not_import_frameworks() -> None:
     banned = {"rf_detr", "onnx_runtime", "torch", "onnxruntime"}
-    for source_file in Path("skellybench").glob("*.py"):
+    for source_file in Path("skellybench").rglob("*.py"):
         tree = ast.parse(source_file.read_text(encoding="utf-8"))
         imported: set[str] = set()
         for node in ast.walk(tree):
@@ -712,7 +758,7 @@ def test_skellybench_does_not_import_frameworks() -> None:
 
 
 def test_scoring_dependency_is_not_imported_at_module_scope() -> None:
-    tree = ast.parse(Path("skellybench/scoring.py").read_text(encoding="utf-8"))
+    tree = ast.parse(Path("skellybench/scoring/coco.py").read_text(encoding="utf-8"))
     top_level: set[str] = set()
     for node in tree.body:
         if isinstance(node, ast.Import):
