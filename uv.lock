@@ -1476,7 +1476,7 @@ requires-dist = [
     { name = "pillow", specifier = "==12.3.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "rfdetr", specifier = "==1.11.2" },
-    { name = "skellybench", extras = ["scoring"], editable = "../freemocap/skellybench" },
+    { name = "skellybench", extras = ["scoring"], git = "https://github.com/domisjustanumber/skellybench.git?rev=a1658a0b1c10d113d82799685fd5631a8473bbc7" },
     { name = "torch", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==2.14.1+cu130", index = "https://download.pytorch.org/whl/cu130" },
     { name = "torchvision", marker = "sys_platform == 'linux' or sys_platform == 'win32'", specifier = "==0.29.1+cu130", index = "https://download.pytorch.org/whl/cu130" },
 ]
@@ -1592,22 +1592,12 @@ wheels = [
 
 [[package]]
 name = "skellybench"
-version = "0.1.0"
-source = { editable = "../freemocap/skellybench" }
+version = "0.2.0"
+source = { git = "https://github.com/domisjustanumber/skellybench.git?rev=a1658a0b1c10d113d82799685fd5631a8473bbc7#a1658a0b1c10d113d82799685fd5631a8473bbc7" }
 
 [package.optional-dependencies]
 scoring = [
     { name = "faster-coco-eval" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "faster-coco-eval", marker = "extra == 'scoring'", specifier = "==1.8.0" }]
-provides-extras = ["scoring"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "faster-coco-eval", specifier = "==1.8.0" },
-    { name = "pytest", specifier = "==9.1.1" },
 ]
 
 [[package]]

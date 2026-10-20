@@ -34,8 +34,8 @@ explicit = true
 [tool.uv.sources]
 torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
-# v0.1.0. Pin the commit so a moved tag cannot change installed code.
-skellybench = { path = "../freemocap/skellybench", editable = true }  # TEMP during report-redesign; re-pin before merge
+# v0.2.0. Pin the commit so a moved tag cannot change installed code.
+skellybench = { git = "https://github.com/domisjustanumber/skellybench.git", rev = "a1658a0b1c10d113d82799685fd5631a8473bbc7" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
