@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import platform
 import shlex
 import sys
 import uuid
@@ -9,8 +10,57 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-from report_core import utc_now, utc_stamp
+from report_core import sha256_text, utc_now, utc_stamp
 from skellybench.hardware import detect_hardware, detect_libraries, environment_id, runner_identity
+
+
+def _cpu_model_name() -> str:
+    if platform.system() == "Windows":
+        import winreg
+
+        try:
+            with winreg.OpenKey(
+                winreg.HKEY_LOCAL_MACHINE,
+                r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
+            ) as key:
+                model, _ = winreg.QueryValueEx(key, "ProcessorNameString")
+        except OSError as exc:
+            raise RuntimeError("Could not read the Windows CPU model from the registry") from exc
+        if not isinstance(model, str) or not model.strip():
+            raise RuntimeError("The Windows CPU model registry value is empty")
+        return model.strip()
+    return platform.processor() or platform.machine()
+
+
+def _cuda_library_versions() -> dict[str, str]:
+    import torch
+
+    versions: dict[str, str] = {}
+    if torch.version.cuda is not None:
+        versions["torch_cuda_build"] = str(torch.version.cuda)
+    cudnn_version = torch.backends.cudnn.version()
+    if cudnn_version is not None:
+        runtime_version = torch.backends.cudnn._cudnn.getRuntimeVersion()
+        versions["cudnn_runtime_version"] = ".".join(
+            str(component) for component in runtime_version
+        )
+    return versions
+
+
+def _set_actual_cpu_model(hardware: dict[str, Any], model: str) -> None:
+    cpu = hardware["cpu"]
+    cpu["model"] = model
+    gpus = hardware.get("gpus") or []
+    # The hardware fingerprint includes the CPU model.
+    hardware_id_source = repr(
+        (
+            model,
+            cpu.get("logical_cores"),
+            (hardware.get("memory") or {}).get("total_mb"),
+            tuple((gpu.get("id"), gpu.get("name")) for gpu in gpus),
+        )
+    )
+    hardware["hardware_id"] = "sha256:" + sha256_text(hardware_id_source)
 
 
 def make_run_id(args: Any) -> str:
@@ -42,8 +92,12 @@ def make_run_context(
 ) -> dict[str, Any]:
     """Build the shared run/hardware/libraries context."""
     hardware = detect_hardware()
+    _set_actual_cpu_model(hardware, _cpu_model_name())
     runner = runner_identity(hardware_id=hardware["id"])
     libraries = detect_libraries()
+    cuda_versions = _cuda_library_versions()
+    if cuda_versions:
+        libraries["cuda"] = cuda_versions
     command_argv = _sanitize_command(argv if argv is not None else sys.argv[1:])
     command = {
         "argv": command_argv,

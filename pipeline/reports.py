@@ -39,6 +39,14 @@ from skellybench import (
 from .metadata import benchmark_model_metadata, model_report_link, snapshot_entry
 
 
+def _run_environment(run: Mapping[str, Any]) -> dict[str, Any] | None:
+    hardware = run.get("hardware")
+    libraries = run.get("libraries")
+    if not isinstance(hardware, Mapping) or not isinstance(libraries, Mapping):
+        return None
+    return {"hardware": dict(hardware), "libraries": dict(libraries)}
+
+
 @dataclass(frozen=True)
 class AccuracyBenchmarkReport:
     report: dict[str, Any]
@@ -54,9 +62,8 @@ def write_accuracy_benchmark_report(
     precision: str,
     performance: Mapping[str, Any],
     run: Mapping[str, Any],
-    output_root: str | Path,
 ) -> AccuracyBenchmarkReport:
-    """Write the accuracy run's end-to-end performance snapshot as a benchmark report."""
+    """Write the accuracy run's end-to-end performance snapshot beside the artifact."""
     artifact = Path(artifact_path)
     run_id = str(run["run_id"])
     model = benchmark_model_metadata(
@@ -77,7 +84,7 @@ def write_accuracy_benchmark_report(
         model_report=link,
         generated_at=run.get("finished_at") or run.get("started_at"),
     )
-    paths = benchmark_report_paths(output_root, artifact, run_id)
+    paths = benchmark_report_paths(artifact.parent, artifact, run_id)
     if paths[0].exists() or paths[1].exists():
         raise FileExistsError(
             f"benchmark report already exists for run_id {run_id!r}: {paths[0]}"
@@ -129,6 +136,7 @@ def ensure_onnx_model_report(
             source_fp32_sha256=source_fp32_sha256,
             command=command or run.get("command"),
             config={"scenario": "accuracy_full_dataset" if accuracy else "none"},
+            environment=_run_environment(run),
             generated_at=run.get("finished_at") or run.get("started_at"),
         )
 
@@ -171,6 +179,7 @@ def ensure_source_model_report(
             accuracy=accuracy,
             command=command or run.get("command"),
             config={"scenario": "accuracy_full_dataset" if accuracy else "none"},
+            environment=_run_environment(run),
             generated_at=run.get("finished_at") or run.get("started_at"),
         )
 
@@ -183,6 +192,12 @@ def ensure_source_model_report(
     )
 
 
+def _shared_report_dir(report_files: Sequence[Path]) -> Path | None:
+    """Return the common parent of the benchmark reports, if they share one."""
+    parents = {path.parent for path in report_files}
+    return parents.pop() if len(parents) == 1 else None
+
+
 def write_run_artifacts(
     *,
     run: Mapping[str, Any],
@@ -190,11 +205,13 @@ def write_run_artifacts(
     output_root: str | Path,
     generated_at: Any = None,
 ) -> tuple[Path, Path]:
-    """Write the run summary and cross-machine index."""
+    """Write the run summary beside the reports and the index at ``output_root``."""
+    report_paths = [Path(path) for path in report_files]
+    summary_dir = _shared_report_dir(report_paths) or Path(output_root)
     summary_json, summary_html = write_run_summary(
-        output_root,
+        summary_dir,
         run=run,
-        report_files=report_files,
+        report_files=report_paths,
         generated_at=generated_at,
     )
     index_json, index_html = write_index(output_root, generated_at=generated_at)

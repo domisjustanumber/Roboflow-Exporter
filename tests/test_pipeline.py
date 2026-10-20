@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -12,6 +13,7 @@ import pytest
 from PIL import Image
 
 import pipeline.accuracy as accuracy_module
+import pipeline.run_context as run_context_module
 from skellybench import (
     ModelReportIdentity,
     build_model_report,
@@ -21,11 +23,18 @@ from skellybench import (
 )
 from pipeline.accuracy import run_accuracy
 from pipeline.metadata import snapshot_entry
-from pipeline.reports import ensure_onnx_model_report, rebuild_reports
+from pipeline.reports import (
+    ensure_onnx_model_report,
+    ensure_source_model_report,
+    rebuild_reports,
+    write_accuracy_benchmark_report,
+    write_run_artifacts,
+)
 from pipeline.run_context import make_run_context
 from report_core import sha256_file
 from rf_detr.identity import identity_for
 from skellybench import (
+    ACCURACY_SCENARIO,
     THROUGHPUT_SCENARIO,
     BenchmarkProtocol,
     benchmark_report_paths,
@@ -284,6 +293,65 @@ def test_make_run_context_strips_absolute_paths() -> None:
     assert ctx["libraries"]["python"]["version"]
 
 
+def test_make_run_context_uses_actual_cpu_and_cuda_versions(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(run_context_module, "detect_hardware", _hardware)
+    monkeypatch.setattr(run_context_module, "detect_libraries", _libraries)
+    monkeypatch.setattr(run_context_module, "_cpu_model_name", lambda: "Intel Core CPU")
+    monkeypatch.setattr(
+        run_context_module,
+        "_cuda_library_versions",
+        lambda: {"torch_cuda_build": "13.0", "cudnn_runtime_version": "9.24.0"},
+    )
+
+    ctx = make_run_context(SimpleNamespace(benchmark_run_id=None), argv=[])
+
+    assert ctx["hardware"]["cpu"]["model"] == "Intel Core CPU"
+    assert ctx["hardware"]["hardware_id"] != _hardware()["hardware_id"]
+    assert ctx["libraries"]["cuda"] == {
+        "torch_cuda_build": "13.0",
+        "cudnn_runtime_version": "9.24.0",
+    }
+
+
+def test_cpu_model_name_reads_windows_registry(monkeypatch: pytest.MonkeyPatch) -> None:
+    class RegistryKey:
+        def __enter__(self) -> RegistryKey:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            return None
+
+    registry = ModuleType("winreg")
+    registry.HKEY_LOCAL_MACHINE = object()
+    registry.OpenKey = lambda *_args: RegistryKey()
+    registry.QueryValueEx = lambda *_args: ("Intel(R) Core(TM) i7-14700K", 0)
+    monkeypatch.setattr(run_context_module.platform, "system", lambda: "Windows")
+    monkeypatch.setitem(sys.modules, "winreg", registry)
+
+    assert run_context_module._cpu_model_name() == "Intel(R) Core(TM) i7-14700K"
+
+
+def test_cuda_library_versions_use_torch_runtime_values(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake_torch = ModuleType("torch")
+    fake_torch.version = SimpleNamespace(cuda="13.0")
+    fake_torch.backends = SimpleNamespace(
+        cudnn=SimpleNamespace(
+            version=lambda: 92400,
+            _cudnn=SimpleNamespace(getRuntimeVersion=lambda: (9, 24, 0)),
+        )
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+
+    assert run_context_module._cuda_library_versions() == {
+        "torch_cuda_build": "13.0",
+        "cudnn_runtime_version": "9.24.0",
+    }
+
+
 def test_ep_report_metadata_uses_only_library_basename() -> None:
     from pipeline.metadata import ep_report_metadata
 
@@ -307,6 +375,12 @@ def test_model_report_generation_skips_then_forces(tmp_path: Path) -> None:
     artifact = tmp_path / "rfdetr-nano_b1_fp32.onnx"
     artifact.write_bytes(b"onnx")
     identity = identity_for("nano")
+    run = {
+        "run_id": "r",
+        "command": {},
+        "started_at": "2026-10-19T12:00:00+00:00",
+        **_environment(),
+    }
     first = ensure_onnx_model_report(
         identity,
         artifact_path=artifact,
@@ -316,11 +390,13 @@ def test_model_report_generation_skips_then_forces(tmp_path: Path) -> None:
         source_fp32_sha256=None,
         accuracy=None,
         benchmarks=[],
-        run={"run_id": "r", "command": {}, "started_at": "2026-10-19T12:00:00+00:00"},
+        run=run,
         force=False,
         require_accuracy=False,
     )
     assert first.written
+    report = json.loads(model_report_paths(artifact).json_path.read_text(encoding="utf-8"))
+    assert report["environment"] == _environment()
     second = ensure_onnx_model_report(
         identity,
         artifact_path=artifact,
@@ -330,7 +406,7 @@ def test_model_report_generation_skips_then_forces(tmp_path: Path) -> None:
         source_fp32_sha256=None,
         accuracy=None,
         benchmarks=[],
-        run={"run_id": "r", "command": {}, "started_at": "2026-10-19T12:00:00+00:00"},
+        run=run,
         force=False,
         require_accuracy=False,
     )
@@ -344,11 +420,127 @@ def test_model_report_generation_skips_then_forces(tmp_path: Path) -> None:
         source_fp32_sha256=None,
         accuracy=None,
         benchmarks=[],
-        run={"run_id": "r", "command": {}, "started_at": "2026-10-19T12:00:00+00:00"},
+        run=run,
         force=True,
         require_accuracy=False,
     )
     assert third.written
+
+
+def test_source_model_report_uses_run_environment(tmp_path: Path) -> None:
+    result = ensure_source_model_report(
+        identity_for("nano"),
+        exports_root=tmp_path,
+        batch_size=1,
+        accuracy=None,
+        run={
+            "run_id": "source",
+            "command": {},
+            "started_at": "2026-10-19T12:00:00+00:00",
+            **_environment(),
+        },
+    )
+
+    assert result.written
+    path = model_report_paths(
+        tmp_path / "detectors" / "object_detectors" / "rfdetr" / "rfdetr-nano_b1_source"
+    ).json_path
+    report = json.loads(path.read_text(encoding="utf-8"))
+    assert report["environment"] == _environment()
+
+
+def _accuracy_performance() -> dict[str, Any]:
+    protocol = BenchmarkProtocol(
+        scenario=ACCURACY_SCENARIO,
+        images=1,
+        warmup_passes=0,
+        passes=1,
+        min_pass_seconds=0.0,
+        max_pass_seconds=0.0,
+        timing_scope="end_to_end",
+    )
+    protocol_block = protocol.payload(signature_id="b" * 64)
+    record = build_record(
+        {"images_per_second": 10.0, "ms_per_image": 100.0},
+        provider="cpu",
+        provider_label="CPU",
+        ep_name="CPUExecutionProvider",
+        mode="host",
+        scenario=ACCURACY_SCENARIO,
+        timing_scope="end_to_end",
+        hardware_id="h",
+        environment_id="e",
+        artifact_sha256=SHA,
+        protocol_id=str(protocol_block["protocol_id"]),
+    )
+    return {
+        "scenario": ACCURACY_SCENARIO,
+        "protocol": protocol_block,
+        "records": [record],
+        "unavailable": [],
+    }
+
+
+def test_accuracy_benchmark_report_is_written_beside_artifact(tmp_path: Path) -> None:
+    report_dir = tmp_path / "exports" / "detectors" / "object_detectors" / "rfdetr"
+    report_dir.mkdir(parents=True)
+    artifact = report_dir / "rfdetr-nano_b1_fp32.onnx"
+    artifact.write_bytes(b"onnx")
+    run = {
+        "run_id": "run-1-accuracy",
+        "started_at": "2026-10-19T12:00:00+00:00",
+        "finished_at": "2026-10-19T12:00:01+00:00",
+        "command": {},
+        "runner": {"user": "Dom", "label": "Dom"},
+        "hardware": _hardware(),
+        "libraries": _libraries(),
+    }
+    result = write_accuracy_benchmark_report(
+        identity_for("nano"),
+        artifact_path=artifact,
+        batch_size=1,
+        precision="fp32",
+        performance=_accuracy_performance(),
+        run=run,
+    )
+
+    assert result.path.parent == report_dir
+    assert result.path.name == "rfdetr-nano_b1_fp32.onnx.benchmark-run-1-accuracy.json"
+    assert result.path.is_file()
+    assert result.path.with_suffix(".html").is_file()
+    assert not (tmp_path / result.path.name).exists()
+
+
+def test_run_summary_is_written_beside_benchmark_reports(tmp_path: Path) -> None:
+    report_dir = tmp_path / "exports" / "detectors" / "object_detectors" / "rfdetr"
+    report_dir.mkdir(parents=True)
+    artifact = report_dir / "rfdetr-nano_b1_fp32.onnx"
+    artifact.write_bytes(b"onnx")
+    report = _benchmark_payload(artifact)
+    report_paths = benchmark_report_paths(report_dir, artifact, "run-1")
+    write_benchmark_report(report_paths, report)
+    run = {
+        "run_id": "run-1",
+        "started_at": "2026-10-19T12:00:00+00:00",
+        "finished_at": "2026-10-19T12:00:01+00:00",
+        "command": {},
+        "runner": {"user": "Dom", "label": "Dom"},
+        "hardware": _hardware(),
+        "libraries": _libraries(),
+    }
+
+    summary_json, index_json = write_run_artifacts(
+        run=run,
+        report_files=[report_paths[0]],
+        output_root=tmp_path / "exports",
+    )
+
+    assert summary_json.parent == report_dir
+    assert summary_json.name == "benchmark-summary-run-1.json"
+    assert summary_json.with_suffix(".html").is_file()
+    assert index_json.parent == tmp_path / "exports"
+    assert index_json.name.startswith("benchmark-overview-")
+    assert not (tmp_path / "exports" / summary_json.name).exists()
 
 
 def test_rebuild_reports_rewrites_model_and_benchmark_html(tmp_path: Path) -> None:

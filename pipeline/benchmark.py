@@ -117,12 +117,11 @@ def run_benchmark(
     providers: Sequence[str],
     modes: Sequence[str],
     protocol: BenchmarkProtocol,
-    output_root: str | Path,
     plugin_paths: Mapping[str, str] | None = None,
     cache_root: str | Path | None = None,
     ort_module: Any | None = None,
 ) -> BenchmarkRun:
-    """Run requested providers/modes and write one throughput report."""
+    """Run requested providers/modes and write one throughput report beside the artifact."""
     artifact = Path(artifact_path)
     model = benchmark_model_metadata(
         identity,
@@ -142,7 +141,7 @@ def run_benchmark(
     )
     batch_rows = batch_size
     artifact_sha = str(model["artifact"]["sha256"])
-    report_paths = benchmark_report_paths(output_root, artifact, run_id)
+    report_paths = benchmark_report_paths(artifact.parent, artifact, run_id)
     if report_paths[0].exists() or report_paths[1].exists():
         raise FileExistsError(
             f"benchmark report already exists for run_id {run_id!r}: {report_paths[0]}"

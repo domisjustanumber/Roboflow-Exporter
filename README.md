@@ -138,10 +138,10 @@ For an export-only run, remove the benchmark options.
 | ONNX artifacts (`rfdetr-<size>_b<N>_<precision>.onnx`) | 24 files for four sizes, three batches, and two precisions |
 | ONNX model reports (`<artifact>.model.report.json/.html`) | One report per artifact. The report is generated once. |
 | Source model reports (`exports/detectors/object_detectors/rfdetr/rfdetr-<size>_b<N>_source.model.report.json/.html`) | One report per size and batch checkpoint |
-| Benchmark reports (`<artifact>.benchmark-<run_id>.json/.html`) | One report per scenario, artifact, and run |
-| Run summaries (`benchmark-summary-<run_id>.json/.html`) | Accuracy runs and throughput runs are separate. |
-| Model overview (`model-report-overview-<UTC>.json/.html`) | A disk scan of model reports |
-| Benchmark index (`benchmark-overview-<UTC>.json/.html`) | A disk scan of benchmark reports and snapshots |
+| Benchmark reports (`<artifact>.benchmark-<run_id>.json/.html`) | One report per scenario, artifact, and run. Stored beside the ONNX artifact. |
+| Run summaries (`benchmark-summary-<run_id>.json/.html`) | Accuracy runs and throughput runs are separate. Stored beside the benchmark reports. |
+| Model overview (`model-report-overview-<UTC>.json/.html`) | A disk scan of model reports. Stored in the `exports/` root. |
+| Benchmark index (`benchmark-overview-<UTC>.json/.html`) | A disk scan of benchmark reports and snapshots. Stored in the `exports/` root. |
 | Raw exports (`build/raw/<stem>.onnx`) | The source file for byte-identical fp32 publication |
 
 The accuracy pipeline runs the Python source model and the ONNX artifact on the same device.
@@ -181,7 +181,7 @@ The command does not validate the input contract.
 | `--batch`, `--batches` | `1` | Comma-separated fixed batch sizes. `b1` is the common ONNX consumer shape. |
 | `--fp32`, `--fp16` | `--fp16` when neither is given | Precisions to create |
 | `--coco-root` | Environment variable, then `../_datasets/coco_data/coco_val2017` | Dataset root |
-| `--exports-root` | `exports/` | Published artifacts and reports |
+| `--exports-root` | `exports/` | Published artifacts, predictions, and overviews |
 | `--build-root` | `build/` | Raw `model.export()` staging |
 | `--cache-root` | `model_cache/` | Checkpoints and provider caches |
 | `--limit` | none | Debug option. Evaluate only the first N images. The report records the limit. |
@@ -348,7 +348,7 @@ It excludes those times from throughput.
 
 ### Benchmark runs are additive
 
-Each invocation writes `<artifact>.benchmark-<run_id>.json/.html` and a run summary.
+Each invocation writes `<artifact>.benchmark-<run_id>.json/.html` beside the artifact and a run summary in the same folder.
 A model report embeds the benchmark results from its creation run.
 A later `--benchmark-only` run does not change the model report.
 
@@ -459,14 +459,14 @@ exports/
 │   ├── rfdetr-nano_b1_fp32.onnx.model.report.html
 │   ├── rfdetr-nano_b1_fp32.onnx.benchmark-<run_id>.json
 │   ├── rfdetr-nano_b1_fp32.onnx.benchmark-<run_id>.html
+│   ├── benchmark-summary-<run_id>.json
+│   ├── benchmark-summary-<run_id>.html
 │   ├── rfdetr-nano_b1_source.model.report.json
 │   ├── rfdetr-nano_b1_source.model.report.html
 │   └── ...
 ├── predictions/<accuracy_run_id>/
 │   ├── rfdetr-nano_b1_fp32.python.coco.jsonl
 │   └── rfdetr-nano_b1_fp32.onnx.coco.jsonl
-├── benchmark-summary-<run_id>.json
-├── benchmark-summary-<run_id>.html
 ├── benchmark-overview-<UTC>.json
 ├── benchmark-overview-<UTC>.html
 ├── model-report-overview-<UTC>.json
@@ -476,6 +476,8 @@ build/
 └── raw/rfdetr-nano_b1_fp32.onnx
 ```
 
+Benchmark reports and run summaries stay beside the ONNX artifact.
+Only the overviews go in the `exports/` root.
 The `build/raw` file is the `model.export()` output.
 
 The model overview, benchmark index, and run summaries use a disk rescan.

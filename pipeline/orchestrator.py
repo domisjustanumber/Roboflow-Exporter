@@ -170,7 +170,6 @@ def execute(args: Any, variants: Sequence[Any], *, argv: Sequence[str] | None = 
                     precision=info.spec.precision,
                     performance=result.performance,
                     run=accuracy_run,
-                    output_root=args.exports_root,
                 )
                 accuracy_reports[key] = report
             LOGGER.info(
@@ -202,7 +201,6 @@ def execute(args: Any, variants: Sequence[Any], *, argv: Sequence[str] | None = 
                 providers=args.benchmark_providers,
                 modes=args.benchmark_modes,
                 protocol=protocol,
-                output_root=args.exports_root,
                 plugin_paths=args.benchmark_ep_plugins,
                 cache_root=args.cache_root,
             )
@@ -318,7 +316,6 @@ def _run_benchmark_only(
             providers=args.benchmark_providers,
             modes=args.benchmark_modes,
             protocol=protocol,
-            output_root=args.exports_root,
             plugin_paths=args.benchmark_ep_plugins,
             cache_root=args.cache_root,
         )
