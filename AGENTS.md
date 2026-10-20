@@ -20,8 +20,7 @@ The main entry point is `export_all.py`.
 - An NVIDIA GPU and a compatible driver for accuracy validation.
 - The COCO `val2017` dataset for accuracy and benchmarking.
 
-Accuracy always uses CUDA device 0.
-The `rfdetr==1.11.2` benchmark contract sets this device.
+Accuracy uses CUDA device 0 for `rfdetr==1.11.2`.
 macOS cannot run accuracy validation because the contract requires CUDA.
 
 ## 3. Install
@@ -35,18 +34,8 @@ Do not depend on an activated virtual environment.
 All tests must pass.
 The tests do not need network access, model weights, or COCO data.
 
-For optional benchmark providers, run:
-
-```powershell
-uv sync --group benchmark
-```
-
-For the standalone CUDA plugin, run:
-
-```powershell
-uv run python scripts/install_cuda_ep.py
-```
-
+For optional benchmark providers, run `uv sync --group benchmark`.
+For the standalone CUDA plugin, run `uv run python scripts/install_cuda_ep.py`.
 `uv sync` can remove the local CUDA plugin wheel.
 Add `--inexact` to each `uv run` command.
 Or run the install script again.
@@ -121,11 +110,12 @@ The command does not validate the input contract.
 ## 6. Modify
 
 1. Read the README and the target module.
-2. Make the smallest change that meets the requirement.
-3. Add or update tests.
-4. Run the focused tests.
-5. Run the full test suite.
-6. Update the README or this file if behavior changes.
+2. Read the module contract in section 9.
+3. Make the smallest change that meets the requirement.
+4. Add or update tests.
+5. Run the focused tests.
+6. Run the full test suite.
+7. Update the documentation if behavior changes.
 
 Run one test file:
 
@@ -150,23 +140,20 @@ Commit source changes and test changes in one logical change.
 
 ## 7. Project Layout
 
-| Path | Responsibility |
+| Path | Role |
 |---|---|
-| `export_all.py` | CLI only. It parses arguments and calls `pipeline.execute`. |
-| `pipeline/` | Export, accuracy, benchmark, and report orchestration. |
-| `pipeline/coco_dataset.py` | COCO `val2017` discovery, validation, and image-id mapping. |
-| `report_core/` | Atomic I/O, hashing, timestamps, and environment capture. |
-| `model_reports/` | Model report schema, generate-once gate, HTML, and overview. |
-| `skellybench/` | Benchmark schema, scoring, reports, summaries, and index. |
-| `onnx_runtime/` | ONNX Runtime sessions, providers, preprocessing, inference, and decode. |
-| `onnx_convert/` | fp16 conversion and graph repairs. |
-| `rf_detr/` | RF-DETR identity, export, source inference, decode, and report metadata. |
-| `scripts/migrate_reports.py` | Legacy report migration. |
-| `scripts/install_cuda_ep.py` | Standalone CUDA EP wheel builder. |
+| `export_all.py` | Thin CLI |
+| `pipeline/` | Export, accuracy, benchmark, and report orchestration |
+| `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
+| `skellybench/` | Model and benchmark reports |
+| `onnx_runtime/` | ONNX Runtime sessions, providers, preprocessing, and decode |
+| `onnx_convert/` | fp16 conversion and graph repairs |
+| `rf_detr/` | RF-DETR identity, export, source inference, decode, and report metadata |
+| `scripts/` | Legacy migration and CUDA plugin setup |
 
 ## 8. Dependency Rules
 
-- `skellybench` and `model_reports` must use plain data.
+- `skellybench` must use plain data.
 - `onnx_runtime` must not import `rf_detr` or `skellybench`.
 - `rf_detr` must not import `onnx_runtime`.
 - `onnx_convert` must not import RF-DETR or report code.
@@ -175,31 +162,17 @@ Commit source changes and test changes in one logical change.
 
 Do not add an import that breaks these rules.
 
-## 9. Contract Rules
+## 9. Module Contracts
 
-- An fp32 artifact must be byte-identical to the raw `model.export()` output.
-- Do not add normalization nodes to a published graph.
-- Do preprocessing on the host: `to_tensor`, resize with `antialias=False`, then normalize.
-- Keep graph inputs and outputs as float32.
-- Keep the output names `dets` and `labels`.
-- An fp16 artifact must use float32 I/O and no preprocessing initializers.
-- Run `onnx.checker.check_model(..., full_check=True)` after each fp16 conversion.
-- Do not skip the full check.
-- Accuracy must use the device from `rf_detr/benchmark_contract.py`.
-- If the `rfdetr` version changes, review and update the benchmark contract.
-- An unknown `rfdetr` version must fail closed.
-- Accuracy must use exactly two passes: `python` and `onnx`.
-- Both passes must use the same images, preprocessing, settings, and device.
-- Do not write local paths to reports.
-- Do not embed raw prediction records in model reports.
-- Do not edit generated report files by hand.
-- Use `--render-reports` to rebuild report HTML and indexes.
-- Model reports are generated once. Use `--force` to regenerate them.
-- Benchmark reports are immutable for one run ID.
-- A benchmark-only run must not modify a model report.
-- Do not add sidecars.
-- Do not restore the old `rfdetr_*` modules.
-- Do not add int8 export. The project rejected int8.
+Read the contract before you change a module.
+
+- `pipeline/ARTIFACT_CONTRACT.md`
+- `rf_detr/ACCURACY_CONTRACT.md`
+- `rf_detr/DECODE_RULES.md`
+- `onnx_runtime/DECODE_RULES.md`
+- `onnx_convert/FP16_CONTRACT.md`
+- `skellybench/model_reports/MODEL_REPORT_CONTRACT.md`
+- `skellybench/README.md`
 
 ## 10. Duplicated RF-DETR COCO Decoders
 
@@ -221,3 +194,13 @@ Do not add a runtime cross-check.
 The packages are independent on purpose.
 An ONNX runtime bug must not hide a Python decode bug.
 A Python decode bug must not hide an ONNX runtime bug.
+
+These files are part of the repository instructions.
+
+## 10. Project Rules
+
+- Do not add sidecars.
+- Do not restore the old `rfdetr_*` modules.
+- Do not add int8 export. The project rejected int8.
+- Do not add an import that breaks section 8.
+- Do not skip a module contract because a change looks small.
