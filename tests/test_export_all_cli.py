@@ -262,12 +262,12 @@ def test_invalid_benchmark_run_id_exits_with_code_2() -> None:
 
 
 def test_benchmark_ep_plugin_is_parsed() -> None:
-    args = parse_args(["--benchmark-ep-plugin", "cuda=C:/plugins/cuda.dll"])
-    assert args.benchmark_ep_plugins["cuda"].endswith("cuda.dll")
-    assert Path(args.benchmark_ep_plugins["cuda"]).is_absolute()
+    args = parse_args(["--benchmark-ep-plugin", "tensorrt_rtx=C:/plugins/trt.dll"])
+    assert args.benchmark_ep_plugins["tensorrt_rtx"].endswith("trt.dll")
+    assert Path(args.benchmark_ep_plugins["tensorrt_rtx"]).is_absolute()
 
 
-@pytest.mark.parametrize("value", ["cuda", "vulkan=C:/x.dll", "=C:/x.dll"])
+@pytest.mark.parametrize("value", ["cuda", "cuda=C:/x.dll", "vulkan=C:/x.dll", "=C:/x.dll"])
 def test_invalid_benchmark_ep_plugin_exits_with_code_2(value: str) -> None:
     with pytest.raises(SystemExit) as excinfo:
         parse_args(["--benchmark-ep-plugin", value])

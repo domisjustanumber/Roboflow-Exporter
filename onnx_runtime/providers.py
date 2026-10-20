@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import json
 import os
-import site
-import sysconfig
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,9 +38,6 @@ PROVIDERS: dict[str, ProviderSpec] = {
         key="cuda",
         ep_name="CUDAExecutionProvider",
         label="CUDA",
-        plugin_env="RF_EXPORTER_CUDA_EP_LIB",
-        plugin_package="onnxruntime-ep-cuda13",
-        plugin_module="onnxruntime_ep_cuda",
     ),
     "tensorrt_rtx": ProviderSpec(
         key="tensorrt_rtx",
@@ -56,12 +51,8 @@ PROVIDERS: dict[str, ProviderSpec] = {
 
 _REGISTRATION_NAMES = {
     "openvino_gpu": "openvino_ep",
-    "cuda": "cuda_ep",
     "tensorrt_rtx": "nv_tensorrt_rtx_ep",
 }
-
-_NVIDIA_DLL_HANDLES: list[Any] = []
-_NVIDIA_DLL_DIRECTORIES: list[str] | None = None
 
 
 @dataclass(frozen=True)
@@ -110,58 +101,6 @@ def _plugin_path(spec: ProviderSpec, explicit: Mapping[str, str] | None) -> str 
         except (AttributeError, OSError):
             return None
     return None
-
-
-def _nvidia_dll_directories() -> list[Path]:
-    roots: list[Path] = []
-    try:
-        paths = sysconfig.get_paths()
-    except Exception:
-        paths = {}
-    for key in ("purelib", "platlib"):
-        if paths.get(key):
-            roots.append(Path(paths[key]) / "nvidia")
-    try:
-        roots.extend(Path(path) / "nvidia" for path in site.getsitepackages())
-    except Exception:
-        pass
-    directories: list[Path] = []
-    for root in roots:
-        if not root.is_dir():
-            continue
-        candidates = list(root.glob("*/bin"))
-        for bin_dir in list(candidates):
-            candidates.extend(path for path in bin_dir.iterdir() if path.is_dir())
-        for candidate in sorted(candidates):
-            if candidate.is_dir() and candidate not in directories:
-                directories.append(candidate)
-    return directories
-
-
-def register_nvidia_dll_directories() -> list[str]:
-    """Make NVIDIA-wheel CUDA runtime DLL directories findable on Windows."""
-    global _NVIDIA_DLL_DIRECTORIES
-    if _NVIDIA_DLL_DIRECTORIES is not None:
-        return list(_NVIDIA_DLL_DIRECTORIES)
-    registered: list[str] = []
-    if os.name == "nt":
-        directories = [str(directory) for directory in _nvidia_dll_directories()]
-        if directories:
-            current = os.environ.get("PATH", "")
-            present = current.split(os.pathsep) if current else []
-            missing = [directory for directory in directories if directory not in present]
-            if missing:
-                os.environ["PATH"] = os.pathsep.join([*missing, *present]) if present else os.pathsep.join(missing)
-            add_dll_directory = getattr(os, "add_dll_directory", None)
-            if add_dll_directory is not None:
-                for directory in directories:
-                    try:
-                        _NVIDIA_DLL_HANDLES.append(add_dll_directory(directory))
-                    except OSError:
-                        continue
-            registered = directories
-    _NVIDIA_DLL_DIRECTORIES = registered
-    return list(registered)
 
 
 def _registration_name(spec: ProviderSpec, module: Any | None) -> str:
@@ -245,7 +184,6 @@ def resolve_provider(
     registration_name: str | None = None
 
     if library_path:
-        register_nvidia_dll_directories()
         try:
             registration_name = _register_plugin(ort, spec, library_path, module=module)
         except Exception as exc:
@@ -275,11 +213,12 @@ def resolve_provider(
         if spec.key == "cpu":
             return ProviderResolution(False, "CPUExecutionProvider is not available")
         if not library_path:
-            hint = (
-                f"set {spec.plugin_env} to the EP ABI plugin DLL"
-                if spec.plugin_env
-                else f"install {spec.plugin_package}"
-            )
+            if spec.plugin_env:
+                hint = f"set {spec.plugin_env} to the EP ABI plugin DLL"
+            elif spec.plugin_package:
+                hint = f"install {spec.plugin_package}"
+            else:
+                hint = f"install an ONNX Runtime build that includes {ep_name}"
             return ProviderResolution(False, f"{ep_name} is not available; {hint}", None, None, ep_name)
         return ProviderResolution(
             False,
@@ -370,7 +309,6 @@ __all__ = [
     "ProviderSpec",
     "provider_options",
     "provider_spec",
-    "register_nvidia_dll_directories",
     "resolve_provider",
     "sanitize_provider_options",
     "unregister_provider",

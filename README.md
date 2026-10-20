@@ -191,7 +191,7 @@ The command does not validate the input contract.
 | `--benchmark-min-pass-seconds` | `1.0` | Minimum duration of a timed pass |
 | `--benchmark-max-pass-seconds` | `30.0` | Maximum duration of a timed pass |
 | `--benchmark-cpu-threads` | `0` | ORT intra-op and inter-op threads. `0` uses the default. |
-| `--benchmark-ep-plugin` | none | `NAME=PATH` EP ABI plugin DLL. You can repeat the option. |
+| `--benchmark-ep-plugin` | none | `NAME=PATH` EP ABI plugin DLL for `openvino_gpu` or `tensorrt_rtx`. You can repeat the option. |
 | `--benchmark-only` | off | Benchmark existing artifacts. Do not export, validate, or change model reports. |
 | `--render-reports` | off | Restore missing benchmark files from snapshots. Re-render HTML and rebuild indexes. |
 
@@ -276,8 +276,8 @@ See `AGENTS.md`.
 ## Benchmarking
 
 `--benchmark-providers` accepts a one-item list.
-The default CUDA-enabled ONNX Runtime provides `CUDAExecutionProvider` directly.
-The standalone CUDA plugin is an optional alternative for systems that keep the CPU ONNX Runtime wheel.
+`onnxruntime-gpu` provides `CUDAExecutionProvider` directly.
+CUDA needs no plugin.
 See [Install providers with uv](#install-providers-with-uv).
 
 Run CUDA benchmarks only, with both timing modes, during a normal export:
@@ -306,20 +306,15 @@ For `openvino_gpu` or `tensorrt_rtx`, add `--group benchmark` to `uv run`:
 uv run --group benchmark python export_all.py --sizes nano --batch 1 --fp32 --benchmark-providers openvino_gpu
 ```
 
-If you use the CPU `onnxruntime` wheel and load CUDA from the release DLL, add the plugin path:
+CUDA uses `onnxruntime-gpu` and needs no plugin path:
 
 ```powershell
-uv run --group benchmark-cuda python export_all.py `
-  --sizes nano --batch 1 --fp32 `
-  --benchmark-providers cuda `
-  --benchmark-ep-plugin cuda=C:\plugins\onnxruntime_providers_cuda.dll
+uv run python export_all.py --sizes nano --batch 1 --fp32 --benchmark-providers cuda
 ```
 
-If you installed that wheel manually, add `--inexact` to `uv run`.
-Then uv does not remove the wheel.
-
 Replace `cuda` with `openvino_gpu`, `tensorrt_rtx`, or `cpu` to select one provider.
-`cpu` does not need a plugin path.
+`cpu` needs no extra package.
+`openvino_gpu` and `tensorrt_rtx` need `--group benchmark`.
 `--benchmark-modes host` records only the `session.run` path.
 The default is `both`.
 Add `--benchmark-run-id` to set an explicit run ID.
@@ -370,8 +365,7 @@ uv run --group benchmark python export_all.py --benchmark-only `
   --benchmark-providers openvino_gpu
 
 # 3. Add CUDA and TensorRT RTX numbers.
-# --inexact keeps the local CUDA plugin wheel.
-uv run --inexact --group benchmark python export_all.py --benchmark-only --benchmark-providers cuda,tensorrt_rtx
+uv run --group benchmark python export_all.py --benchmark-only --benchmark-providers cuda,tensorrt_rtx
 
 # 4. Rebuild HTML and indexes from JSON after a renderer change.
 uv run python export_all.py --render-reports
@@ -386,7 +380,7 @@ The rest of the matrix still runs.
 |---|---|---|
 | `cpu` | `CPUExecutionProvider` | Always available |
 | `openvino_gpu` | `OpenVINOExecutionProvider` | `onnxruntime-ep-openvino` plugin. Intel iGPU with `ov_device` `GPU` or `GPU.0`. |
-| `cuda` | `CUDAExecutionProvider` | Standalone `onnxruntime-ep-cuda12/13` plugin, or `onnxruntime-gpu` |
+| `cuda` | `CUDAExecutionProvider` | Built into `onnxruntime-gpu` |
 | `tensorrt_rtx` | `nv_tensorrt_rtx` plugin, or `NvTensorRTRTXExecutionProvider` built-in | TensorRT for RTX. EP ABI plugin. RTX 30xx or later. |
 
 ## Install providers with uv
@@ -424,71 +418,19 @@ uv add onnxruntime-ep-nv-tensorrt-rtx-cu12==0.4.0
 > The exporter fails if the requested EP is missing from `session.get_providers()`.
 > It does not time the CPU fallback.
 
-### Standalone CUDA plugin
+### CUDA
 
-CUDA also has a standalone EP ABI plugin.
-The distributions are `onnxruntime-ep-cuda12` and `onnxruntime-ep-cuda13`.
-Both expose the `onnxruntime_ep_cuda` module.
-The plugin keeps the standard `onnxruntime` wheel.
-It needs only the plugin package.
-
-The distributions are not on PyPI yet.
-An install of `onnxruntime-ep-cuda13` returns "no matching distribution".
-The release ships DLL archives.
-`scripts/install_cuda_ep.py` builds the missing wheel from the official archive.
-It then installs the wheel with uv.
-
-```powershell
-# CUDA 13. Install onnxruntime-ep-cuda13.
-uv run python scripts/install_cuda_ep.py
-
-# CUDA 12 driver.
-uv run python scripts/install_cuda_ep.py --cuda 12
-
-# Build the wheel and print the uv command. Do not install it.
-uv run python scripts/install_cuda_ep.py --no-install
-```
-
-Version 0.3.0 matches ONNX Runtime 1.31.0.
-The minimum ONNX Runtime version is 1.24.4.
-
-The wheel contains the provider library.
-It exposes the same `get_library_path()` and `get_ep_name()` API as the official packages.
-The exporter detects the wheel automatically.
-`--benchmark-providers cuda` does not need a DLL flag.
-
-The download and the wheel are cached under `model_cache/`.
-A second run of the script is cheap.
-
-`uv sync` removes packages that are not in the lockfile.
-This includes the local wheel.
-Add `--inexact` to each `uv run` command:
-
-```powershell
-uv run --inexact --group benchmark python export_all.py --sizes nano --batch 1 --fp32 --benchmark-providers cuda
-```
-
-Or run the install script again after `uv sync`.
-
-### Manual DLL alternative
-
-The release archive also works as a plain DLL override.
-The asset `cuda_ep_cuda13_0.3.0_win-x64.zip` contains `onnxruntime_providers_cuda.dll`.
-Use the `cuda12` asset for CUDA 12 drivers.
-Point the CLI at the DLL:
-
-```powershell
-uv run --group benchmark python export_all.py --benchmark-only `
-  --sizes nano --batch 1 --fp32 `
-  --benchmark-providers cuda `
-  --benchmark-ep-plugin cuda=C:\plugins\onnxruntime_providers_cuda.dll
-```
-
-The default Windows and Linux environment installs `onnxruntime-gpu` and the CUDA runtime wheels.
-The standalone plugin is optional.
-The GPU wheel also provides `CPUExecutionProvider`.
-CPU throughput benchmarks remain available.
+CUDA comes from the `onnxruntime-gpu` wheel on Windows and Linux.
+The wheel provides `CUDAExecutionProvider` and `CPUExecutionProvider`.
+No plugin download, environment variable, or DLL flag is needed.
 CUDA inference needs a compatible NVIDIA driver.
+
+CPU throughput benchmarks remain available.
+The `cpu` provider works on every platform.
+
+Future goal: use the CPU `onnxruntime` wheel with separate EP ABI plugins.
+Do this only after a CUDA EP ABI wheel is published.
+`onnxruntime-ep-cuda13` is not on PyPI, so the exporter cannot depend on it yet.
 
 The program registers plugins at runtime with `onnxruntime.register_execution_provider_library`.
 OpenVINO and TensorRT RTX find their library paths in their packages.
@@ -497,9 +439,10 @@ The device must have `ep_metadata["ov_device"] == "GPU"`.
 The program ignores the legacy `device_type`, `precision`, and `cache_dir` options.
 It uses `load_config` JSON instead.
 
-Manual DLLs are also supported.
-Use `--benchmark-ep-plugin cuda=C:\path\cuda.dll`.
-Or use the environment variables `RF_EXPORTER_CUDA_EP_LIB` and `RF_EXPORTER_TRT_RTX_EP_LIB`.
+A manual DLL override remains available for plugin providers.
+Use `--benchmark-ep-plugin tensorrt_rtx=C:\path\onnxruntime_providers_nv_tensorrt_rtx.dll`.
+Or use the environment variable `RF_EXPORTER_TRT_RTX_EP_LIB`.
+`cuda` is rejected because the provider is built into onnxruntime.
 
 ## Output layout
 
@@ -732,7 +675,6 @@ uv run pytest tests/test_pipeline.py tests/test_report_core.py -v
 Most tests are hermetic.
 They use synthetic ONNX graphs, fake ORT sessions, `tmp_path`, and `monkeypatch`.
 They do not need weights, COCO data, network access, or `exports/`.
-Provider installation tests are in `tests/test_install_cuda_ep.py`.
 
 ## Migration
 
@@ -769,7 +711,6 @@ The new reports are the ONNX model report and the source model report.
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, and report metadata |
 | `scripts/migrate_reports.py` | Non-destructive legacy report migration |
-| `scripts/install_cuda_ep.py` | Build and install the standalone CUDA EP ABI wheel |
 
 `main.py` is an untouched hello-world stub.
 The runtime path is the package layout above.

@@ -10,11 +10,6 @@ dependencies = [
     "onnx==1.23.2",
     "onnxruntime-gpu==1.31.0; sys_platform == 'win32' or sys_platform == 'linux'",
     "onnxruntime==1.31.0; sys_platform == 'darwin'",
-    "nvidia-cublas>=13.0; sys_platform == 'win32' or sys_platform == 'linux'",
-    "nvidia-cuda-runtime>=13.0; sys_platform == 'win32' or sys_platform == 'linux'",
-    "nvidia-cudnn-cu13>=9.0; sys_platform == 'win32' or sys_platform == 'linux'",
-    "nvidia-cufft>=12.0; sys_platform == 'win32' or sys_platform == 'linux'",
-    "nvidia-curand>=10.0; sys_platform == 'win32' or sys_platform == 'linux'",
     "numpy==2.5.4",
     "onnxconverter-common==1.16.0",
     "pyyaml==6.0.3",
@@ -26,18 +21,9 @@ dependencies = [
 [dependency-groups]
 dev = ["pytest==9.1.1"]
 benchmark = [
-    # EP ABI plugins. The standalone CUDA EP is not on PyPI yet: load its release DLL with
-    # --benchmark-ep-plugin cuda=<dll>, or install onnxruntime-gpu (which replaces onnxruntime).
+    # Optional EP ABI plugins. CUDA is built into onnxruntime-gpu.
     "onnxruntime-ep-openvino==1.6.1",
     "onnxruntime-ep-nv-tensorrt-rtx-cu13==0.4.0",
-]
-benchmark-cuda = [
-    # Keep this group for explicitly setting up the standalone CUDA EP plugin on demand.
-    "nvidia-cublas>=13.0",
-    "nvidia-cuda-runtime>=13.0",
-    "nvidia-cudnn-cu13>=9.0",
-    "nvidia-cufft>=12.0",
-    "nvidia-curand>=10.0",
 ]
 
 [[tool.uv.index]]

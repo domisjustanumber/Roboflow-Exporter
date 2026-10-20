@@ -270,6 +270,19 @@ def test_provider_spec_and_options() -> None:
     assert provider_options("cuda")["cudnn_conv_algo_search"] == "HEURISTIC"
 
 
+def test_cuda_provider_is_built_in_and_needs_no_plugin() -> None:
+    spec = provider_spec("cuda")
+    assert spec.plugin_env is None
+    assert spec.plugin_package is None
+    assert spec.plugin_module is None
+
+    fake = _FakeOrt(providers=["CUDAExecutionProvider", "CPUExecutionProvider"])
+    resolution = resolve_provider("cuda", ort_module=fake)
+    assert resolution.available
+    assert resolution.library_path is None
+    assert resolution.registration_name is None
+
+
 def test_create_session_cpu_with_fake_runtime(tmp_path: Path) -> None:
     fake = _FakeOrt()
     resolution = resolve_provider("cpu", ort_module=fake)

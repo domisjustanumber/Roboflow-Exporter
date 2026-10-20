@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from onnx_runtime.providers import MODES, PROVIDER_KEYS
+from onnx_runtime.providers import MODES, PROVIDER_KEYS, provider_spec
 from rf_detr.identity import PRECISIONS, SIZE_ORDER, RfdetrModelIdentity, identity_for
 
 LOGGER = logging.getLogger("rfdetr_exporter")
@@ -108,6 +108,12 @@ def _parse_ep_plugins(values: Sequence[str]) -> dict[str, str]:
             raise ValueError(
                 f"--benchmark-ep-plugin has an unknown provider {name!r}; "
                 f"expected one of {list(PROVIDER_KEYS)}"
+            )
+        spec = provider_spec(name)
+        if not spec.plugin_env and not spec.plugin_package:
+            raise ValueError(
+                f"--benchmark-ep-plugin does not apply to {name!r}; "
+                "that provider is built into onnxruntime"
             )
         plugins[name] = str(Path(path).expanduser().resolve())
     return plugins
@@ -206,7 +212,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="NAME=PATH",
-        help="EP ABI plugin DLL for cuda/tensorrt_rtx (repeatable)",
+        help="EP ABI plugin DLL for openvino_gpu/tensorrt_rtx (repeatable)",
     )
     parser.add_argument(
         "--benchmark-only",

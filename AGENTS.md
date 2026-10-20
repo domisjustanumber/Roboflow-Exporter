@@ -35,10 +35,8 @@ All tests must pass.
 The tests do not need network access, model weights, or COCO data.
 
 For optional benchmark providers, run `uv sync --group benchmark`.
-For the standalone CUDA plugin, run `uv run python scripts/install_cuda_ep.py`.
-`uv sync` can remove the local CUDA plugin wheel.
-Add `--inexact` to each `uv run` command.
-Or run the install script again.
+CUDA is built into `onnxruntime-gpu`.
+Do not add the standalone CUDA EP plugin or the NVIDIA runtime wheels.
 
 ## 4. Dataset
 
@@ -149,7 +147,7 @@ Commit source changes and test changes in one logical change.
 | `onnx_runtime/` | ONNX Runtime sessions, providers, preprocessing, and decode |
 | `onnx_convert/` | fp16 conversion and graph repairs |
 | `rf_detr/` | RF-DETR identity, export, source inference, decode, and report metadata |
-| `scripts/` | Legacy migration and CUDA plugin setup |
+| `scripts/` | Legacy migration |
 
 ## 8. Dependency Rules
 

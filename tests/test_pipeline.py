@@ -287,10 +287,20 @@ def test_make_run_context_strips_absolute_paths() -> None:
 def test_ep_report_metadata_uses_only_library_basename() -> None:
     from pipeline.metadata import ep_report_metadata
 
-    bundle = SimpleNamespace(registration_name="cuda_ep", library_path="C:/plugins/cuda.dll")
-    package, plugin = ep_report_metadata("cuda", bundle)
-    assert package == {"name": "onnxruntime-ep-cuda13"}
-    assert plugin == {"registration_name": "cuda_ep", "library": "cuda.dll"}
+    bundle = SimpleNamespace(
+        registration_name="nv_tensorrt_rtx_ep", library_path="C:/plugins/trt.dll"
+    )
+    package, plugin = ep_report_metadata("tensorrt_rtx", bundle)
+    assert package == {"name": "onnxruntime-ep-nv-tensorrt-rtx"}
+    assert plugin == {"registration_name": "nv_tensorrt_rtx_ep", "library": "trt.dll"}
+
+
+def test_ep_report_metadata_has_no_package_for_builtin_cuda() -> None:
+    from pipeline.metadata import ep_report_metadata
+
+    package, plugin = ep_report_metadata("cuda", SimpleNamespace())
+    assert package is None
+    assert plugin is None
 
 
 def test_model_report_generation_skips_then_forces(tmp_path: Path) -> None:
