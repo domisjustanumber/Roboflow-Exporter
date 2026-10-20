@@ -6,6 +6,7 @@ Roboflow Exporter converts RF-DETR detection models to ONNX.
 It supports the nano, small, medium, and large models.
 It writes fp32 and fp16 artifacts.
 It also writes model reports and benchmark reports.
+It writes one model sidecar for skellytracker beside the artifacts.
 
 The fp32 artifact is the raw `model.export()` output.
 The file is byte-identical to the raw output.
@@ -24,8 +25,8 @@ The code uses these modules:
   See [skellybench](https://github.com/domisjustanumber/skellybench).
 - `onnx_runtime/` contains ONNX Runtime sessions, providers, preprocessing, inference, and decode.
 - `onnx_convert/` contains fp16 conversion and graph repairs.
-- `rf_detr/` contains RF-DETR identity, export, source inference, decode, and report metadata.
-- `pipeline/` contains export, accuracy, benchmark, and report orchestration.
+- `rf_detr/` contains RF-DETR identity, export, source inference, decode, sidecar, and report metadata.
+- `pipeline/` contains export, accuracy, benchmark, sidecar, and report orchestration.
 - `export_all.py` is the thin CLI over the pipeline.
 
 The fp16 conversion is adapted from
@@ -136,6 +137,8 @@ For an export-only run, remove the benchmark options.
 | Output | Notes |
 |---|---|
 | ONNX artifacts (`rfdetr-<size>_b<N>_<precision>.onnx`) | 24 files for four sizes, three batches, and two precisions |
+| Model sidecar (`rfdetr.yaml`) | One file for the family. It lists every valid artifact on disk. See [Model sidecar](#model-sidecar). |
+| Class-id fragment (`exports/detectors/shared/class_ids/coco91.yaml`) | The sidecar `class_id_map`. The sidecar refers to it through `$ref`. |
 | ONNX model reports (`<artifact>.model.report.json/.html`) | One report per artifact. The report is generated once. |
 | Source model reports (`exports/detectors/object_detectors/rfdetr/rfdetr-<size>_b<N>_source.model.report.json/.html`) | One report per size and batch checkpoint |
 | Benchmark reports (`<artifact>.benchmark-<run_id>.json/.html`) | One report per scenario, artifact, and run. Stored beside the ONNX artifact. |
@@ -454,6 +457,7 @@ Or use the environment variable `RF_EXPORTER_TRT_RTX_EP_LIB`.
 ```text
 exports/
 ├── detectors/object_detectors/rfdetr/
+│   ├── rfdetr.yaml
 │   ├── rfdetr-nano_b1_fp32.onnx
 │   ├── rfdetr-nano_b1_fp32.onnx.model.report.json
 │   ├── rfdetr-nano_b1_fp32.onnx.model.report.html
@@ -464,6 +468,7 @@ exports/
 │   ├── rfdetr-nano_b1_source.model.report.json
 │   ├── rfdetr-nano_b1_source.model.report.html
 │   └── ...
+├── detectors/shared/class_ids/coco91.yaml
 ├── predictions/<accuracy_run_id>/
 │   ├── rfdetr-nano_b1_fp32.python.coco.jsonl
 │   └── rfdetr-nano_b1_fp32.onnx.coco.jsonl
@@ -528,6 +533,35 @@ COCO has 80 real classes.
 Decode with `background_class_id=None`.
 The decoder default `-1` drops category 90, which is toothbrush.
 
+## Model sidecar
+
+Each export run writes `exports/detectors/object_detectors/rfdetr/rfdetr.yaml`.
+The file follows the [skellytracker model sidecar spec](https://github.com/domisjustanumber/skellytracker/blob/philip/sidecar_implementation/specs/sidecar-spec.md).
+It describes the input contract, the outputs, and the decode for every size, batch, and precision.
+
+The run scans the family directory.
+It validates each artifact against the artifact contract.
+The sidecar lists only the artifacts that pass.
+A partial run keeps the valid artifacts from earlier runs.
+The run logs a warning for each artifact that fails, such as a legacy artifact with in-graph preprocessing.
+Re-export legacy artifacts with `--force` to add them to the sidecar.
+
+The sidecar declares this contract:
+
+| Part | Value |
+|---|---|
+| Input | `input`, float32 NCHW, RGB, `imagenet_rgb` normalization |
+| Resize | `stretch` to the size resolution, `linear`, no antialias |
+| Outputs | `dets` as `boxes`, and `labels` as `class_logits` |
+| Selection | `top_k: 300` over the query and class pairs, after `sigmoid` |
+| Boxes | `cxcywh`, `normalized_01`, clamped to the image |
+| Classes | `class_id_map` from `coco91.yaml`. Slot 0 and the 10 COCO ID gaps are `-1`. |
+| Threshold | `confidence_threshold_default: 0.5`. The comparison is strict. |
+
+The spec revision is still the `vNEXT` placeholder.
+`rf_detr/sidecar.py` writes `schema_version: vNEXT`.
+Change `SCHEMA_VERSION` when skellytracker publishes that revision.
+
 ## Reports
 
 ### Model reports
@@ -580,7 +614,7 @@ See the [skellybench documentation](https://github.com/domisjustanumber/skellybe
   The evaluation block records the count.
 - The exporter supports detection only.
   Graph inspection rejects segmentation and keypoint variants with `masks` or `keypoints` outputs.
-- Sidecars and the old `rfdetr_*` pipeline are removed.
+- The old `rfdetr_*` pipeline and its sidecar format are removed.
   The runtime does not read legacy `*.onnx.report.json` files.
   Run `uv run python scripts/migrate_reports.py exports` to convert them.
   The migration marks old CPU accuracy as `unavailable`.
@@ -710,13 +744,13 @@ The new reports are the ONNX model report and the source model report.
 | Path | Role |
 |---|---|
 | `export_all.py` | CLI, matrix, dry run, and dispatch to `pipeline.execute` |
-| `pipeline/` | Artifact staging, accuracy, benchmarks, model reports, summaries, and indexes |
+| `pipeline/` | Artifact staging, accuracy, benchmarks, sidecar, model reports, summaries, and indexes |
 | `pipeline/coco_dataset.py` | COCO `val2017` discovery, validation, and image ID mapping |
 | `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
 | `skellybench` (external) | COCO scoring, model reports, benchmark reports, summaries, and indexes |
 | `onnx_runtime/` | ORT providers, sessions, preprocessing, inference, decode, and throughput |
 | `onnx_convert/` | fp16 conversion and graph repairs |
-| `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, and report metadata |
+| `rf_detr/` | Identity, export, source inference, COCO decode, benchmark contract, sidecar, and report metadata |
 | `scripts/migrate_reports.py` | Non-destructive legacy report migration |
 
 `main.py` is an untouched hello-world stub.

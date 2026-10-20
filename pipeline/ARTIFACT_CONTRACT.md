@@ -34,3 +34,15 @@ This contract applies to `pipeline/artifacts.py`, `rf_detr/export.py`, and every
 - Back up the reports before you replace legacy artifacts.
 - Do not use `--benchmark-only` on legacy artifacts.
 - The command does not validate the input contract.
+
+## Sidecar
+
+- Each export run writes `rfdetr.yaml` beside the artifacts.
+- The sidecar follows the skellytracker model sidecar spec.
+- The run scans the family directory and validates each artifact against this contract.
+- The sidecar lists only the artifacts that pass.
+- The run logs a warning for each artifact that fails.
+- The sidecar reads tensor names, dtypes, and shapes from the graphs.
+- The run also writes `detectors/shared/class_ids/coco91.yaml`.
+- The sidecar refers to that file through `$ref`.
+- Do not edit the sidecar by hand.

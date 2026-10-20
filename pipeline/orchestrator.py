@@ -22,6 +22,7 @@ from .reports import (
     write_run_artifacts,
 )
 from .run_context import finish_run_context, make_run_context, make_run_id
+from .sidecar import write_family_sidecar
 
 LOGGER = logging.getLogger("rfdetr_exporter")
 
@@ -134,6 +135,10 @@ def execute(args: Any, variants: Sequence[Any], *, argv: Sequence[str] | None = 
         )
         artifacts[(spec.identity.size_key, spec.batch_size, spec.precision)] = info
         LOGGER.info("artifact: %s", info.path.name)
+
+    sidecar = write_family_sidecar(args.exports_root)
+    if sidecar is not None:
+        LOGGER.info("sidecar: %s", sidecar.name)
 
     accuracy_results: dict[tuple[str, int, str], AccuracyRun] = {}
     accuracy_reports: dict[tuple[str, int, str], Any] = {}

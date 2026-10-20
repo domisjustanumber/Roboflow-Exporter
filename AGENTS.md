@@ -9,6 +9,7 @@ Use short sentences. Use active voice. Use one instruction per sentence.
 This repository exports RF-DETR detection models to ONNX.
 It publishes fp32 and fp16 artifacts.
 It writes model reports and benchmark reports.
+It writes one model sidecar for the family.
 
 The main entry point is `export_all.py`.
 `main.py` is a stub. Do not use `main.py`.
@@ -141,12 +142,12 @@ Commit source changes and test changes in one logical change.
 | Path | Role |
 |---|---|
 | `export_all.py` | Thin CLI |
-| `pipeline/` | Export, accuracy, benchmark, and report orchestration |
+| `pipeline/` | Export, accuracy, benchmark, sidecar, and report orchestration |
 | `report_core/` | Atomic I/O, hashing, timestamps, and environment capture |
 | `skellybench` (external) | Model and benchmark reports |
 | `onnx_runtime/` | ONNX Runtime sessions, providers, preprocessing, and decode |
 | `onnx_convert/` | fp16 conversion and graph repairs |
-| `rf_detr/` | RF-DETR identity, export, source inference, decode, and report metadata |
+| `rf_detr/` | RF-DETR identity, export, source inference, decode, sidecar, and report metadata |
 | `scripts/` | Legacy migration |
 
 ## 8. Dependency Rules
@@ -175,6 +176,8 @@ Read the contract before you change a module.
   https://github.com/domisjustanumber/skellybench/blob/main/src/skellybench/model_reports/MODEL_REPORT_CONTRACT.md
 - `skellybench` documentation:
   https://github.com/domisjustanumber/skellybench
+- skellytracker model sidecar spec:
+  https://github.com/domisjustanumber/skellytracker/blob/philip/sidecar_implementation/specs/sidecar-spec.md
 
 ## 10. Duplicated RF-DETR COCO Decoders
 
@@ -190,6 +193,7 @@ They have no runtime cross-check.
 
 If you change the decode rules in one file, apply the same change to the other file in the same change.
 Update `tests/test_onnx_runtime.py` and `tests/test_rf_detr_adapters.py` in the same change.
+Update the `decode` block in `rf_detr/sidecar.py` and `tests/test_sidecar.py` in the same change.
 
 Do not replace one copy with an import from the other package.
 Do not add a runtime cross-check.
@@ -201,7 +205,8 @@ These files are part of the repository instructions.
 
 ## 10. Project Rules
 
-- Do not add sidecars.
+- Write only the spec sidecar `rfdetr.yaml` and its `coco91.yaml` fragment.
+- Do not add per-artifact sidecars.
 - Do not restore the old `rfdetr_*` modules.
 - Do not add int8 export. The project rejected int8.
 - Do not add an import that breaks section 8.

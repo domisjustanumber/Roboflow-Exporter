@@ -24,6 +24,7 @@ from .reports import (
     write_run_artifacts,
 )
 from .run_context import finish_run_context, make_run_context, make_run_id
+from .sidecar import write_family_sidecar
 
 __all__ = [
     "AccuracyBenchmarkReport",
@@ -50,5 +51,6 @@ __all__ = [
     "run_accuracy",
     "run_benchmark",
     "write_accuracy_benchmark_report",
+    "write_family_sidecar",
     "write_run_artifacts",
 ]

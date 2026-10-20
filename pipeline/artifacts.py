@@ -6,8 +6,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import onnx
+
 from onnx_convert import export_fp16
-from onnx_runtime.contract import assert_fixed_batch, describe_model, output_names, probe_initializer
+from onnx_runtime.contract import (
+    assert_fixed_batch,
+    assert_fixed_batch_model,
+    dims,
+    dtype_name,
+    load_model,
+    output_names,
+    tensor_inputs,
+)
 from report_core import sha256_file
 from rf_detr.export import export_source_model, publish_fp32
 from rf_detr.identity import RfdetrModelIdentity, ensure_checkpoint, export_dir
@@ -41,27 +51,39 @@ def raw_export_path(build_root: str | Path, identity: RfdetrModelIdentity, batch
     return Path(build_root) / "raw" / f"{identity.artifact_stem(batch_size, 'fp32')}.onnx"
 
 
-def _validate_artifact(path: Path, batch_size: int, *, precision: str) -> None:
+def validate_artifact_model(model: onnx.ModelProto, batch_size: int, *, source: str | Path) -> None:
+    """Assert an in-memory published graph meets the artifact contract.
+
+    Raises:
+        RuntimeError: When the graph breaks the contract.
+    """
+    initializers = {initializer.name for initializer in model.graph.initializer}
     for initializer in ("rfdetr_prep_scale", "rfdetr_prep_bias"):
-        if probe_initializer(path, initializer):
+        if initializer in initializers:
             raise RuntimeError(
-                f"{path} contains legacy in-graph preprocessing ({initializer}); "
+                f"{source} contains legacy in-graph preprocessing ({initializer}); "
                 "published artifacts must use the raw export contract"
             )
-    assert_fixed_batch(path, batch_size)
-    names = output_names(path)
+    assert_fixed_batch_model(model, batch_size, source=source)
+    names = [value_info.name for value_info in model.graph.output]
     if names != ["dets", "labels"]:
-        raise RuntimeError(f"{path} outputs are {names}, expected ['dets', 'labels']")
-    description = describe_model(path)
-    for role in ("inputs", "outputs"):
-        for tensor in description[role]:
-            if tensor["dtype"] != "float32":
-                raise RuntimeError(
-                    f"{path} {role[:-1]} {tensor['name']!r} is {tensor['dtype']}, expected float32"
-                )
-    if precision == "fp16":
-        # The dtype checks above already enforce float32 I/O; no graph edits are permitted here.
-        pass
+        raise RuntimeError(f"{source} outputs are {names}, expected ['dets', 'labels']")
+    inputs = tensor_inputs(model.graph)
+    if len(inputs) != 1:
+        raise RuntimeError(f"expected exactly 1 graph input in {source}, found {len(inputs)}")
+    shape = dims(inputs[0])
+    if len(shape) != 4 or not all(isinstance(dim, int) for dim in shape[2:]):
+        raise RuntimeError(f"expected a static rank-4 NCHW input in {source}, got {shape!r}")
+    # fp16 artifacts also keep float32 I/O; no graph edits are permitted here.
+    for role, value_infos in (("input", inputs), ("output", model.graph.output)):
+        for value_info in value_infos:
+            dtype = dtype_name(value_info)
+            if dtype != "float32":
+                raise RuntimeError(f"{source} {role} {value_info.name!r} is {dtype}, expected float32")
+
+
+def _validate_artifact(path: Path, batch_size: int, *, precision: str) -> None:
+    validate_artifact_model(load_model(path), batch_size, source=path)
 
 
 def ensure_raw_export(
@@ -156,4 +178,5 @@ __all__ = [
     "ensure_raw_export",
     "family_dir",
     "raw_export_path",
+    "validate_artifact_model",
 ]

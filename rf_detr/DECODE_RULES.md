@@ -28,6 +28,9 @@ Update both tests in the same change:
 - `tests/test_onnx_runtime.py`
 - `tests/test_rf_detr_adapters.py`
 
+The `decode` block in `rf_detr/sidecar.py` declares these rules to skellytracker.
+If you change a decode rule, update that block and `tests/test_sidecar.py` in the same change.
+
 Do not replace one copy with an import from the other package.
 Do not add a runtime cross-check.
 
