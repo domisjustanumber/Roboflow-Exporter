@@ -1,0 +1,24 @@
+[project]
+name = "roboflow-exporter"
+version = "0.2.0"
+description = "Exports RF-DETR detection models to ONNX and writes their sidecar for skellytracker"
+requires-python = "==3.13.18"
+dependencies = [
+    "skellytracker",
+    # The versions of the uv.lock of skellytracker.
+    "numpy==2.5.5",
+    "onnx==1.22.0",
+    "pyyaml==6.0.3",
+]
+
+[dependency-groups]
+dev = ["pytest==9.1.1", "pre-commit==4.7.0"]
+
+[tool.uv.sources]
+# A full commit SHA of the branch dom/sidecars-pipelines, until the 2.0.0 pre-release.
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "fe45b1e42aadb9b1bb07aacbcd66f8c470458e19" }
+
+[tool.pytest.ini_options]
+testpaths = ["tools/tests", "tests"]
+pythonpath = ["."]
+addopts = "-q"
