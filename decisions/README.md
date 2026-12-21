@@ -23,6 +23,8 @@ These entries are `accepted`.
 | [ZJD9](entries/ZJD9-scope-and-rulings-of-the-rebuild.md) | Scope: RF-DETR nano to large, the pipeline, and the rulings of the user against the guide | accepted |
 | [VCR5](entries/VCR5-kit-commit-answers-and-skipped-units.md) | Kit commit, answers to the kit questions and skipped units | accepted |
 | [ECW1](entries/ECW1-skellytracker-dependency-and-folders.md) | The skellytracker dependency, the environments and the folder names | accepted |
+| [957B](entries/957B-export-tool-opset-fp16-and-licence.md) | Export tool, opset 20, `GridSample` in float32 in fp16, batch 3 files, licence block | accepted |
+| [E6AD](entries/E6AD-graph-changes-of-rf-detr.md) | Two bit-identical graph changes let the batch 3 file convert to each batch | accepted |
 
 ### Proposed
 

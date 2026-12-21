@@ -1,0 +1,270 @@
+[
+ {
+  "file": "rfdetr-medium_b1_fp32.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp32",
+  "batch": 1,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "c776519f9a1c35e41d48eab0d78ca9d99eb10675d46d7f780d644f48a5ac4f08",
+  "bytes": 122070960,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b1_fp16.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp16",
+  "batch": 1,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "a55898ff773448ccbd3f136244049c0f7bde9d8eb71e27c0f23e1b66399b89dc",
+  "bytes": 61232822,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b2_fp32.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp32",
+  "batch": 2,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "0effac585c9631b645a0222ff40e1ea5b21dc5f099a72e5a6ee3692ad2a69869",
+  "bytes": 122070960,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b2_fp16.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp16",
+  "batch": 2,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "92d41f2cf6011f96bb92419972050006ed0d0f1f30abdf06fc26f03521140007",
+  "bytes": 61232822,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b3_fp32.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp32",
+  "batch": 3,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "953a73dc23cd1828ad5be981265460eec163f27f89bc0c990d47e0fb49003657",
+  "bytes": 122070960,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b3_fp16.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp16",
+  "batch": 3,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "21acfaa0eb69f354d5df77b3c13e6a957230fb2d186671269dab00ac06880b1e",
+  "bytes": 61232822,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b6_fp32.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp32",
+  "batch": 6,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "678631de45d2b8bbe691d7388e476c9c9425dcb568e7ecbba8aa408d8ee8f93c",
+  "bytes": 122070960,
+  "published": null
+ },
+ {
+  "file": "rfdetr-medium_b6_fp16.onnx",
+  "family": "rfdetr",
+  "size": "medium",
+  "precision": "fp16",
+  "batch": 6,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/medium_coco/checkpoint_best_regular.pth",
+   "sha256": "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "97c97e76ac1773c321dbe64040e90ddf44d4cdd47401b7a25d7705f3c174675c",
+  "bytes": 61232822,
+  "published": null
+ }
+]

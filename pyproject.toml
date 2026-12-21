@@ -12,7 +12,11 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest==9.1.1", "pre-commit==4.7.0"]
+dev = [
+    "pytest==9.1.1",
+    "pre-commit==4.7.0",
+    "onnxconverter-common==1.16.0",
+]
 
 [tool.uv.sources]
 # A full commit SHA of the branch dom/sidecars-pipelines, until the 2.0.0 pre-release.

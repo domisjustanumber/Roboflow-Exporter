@@ -11,3 +11,4 @@ the reason for a decision. The [index](README.md) has the Active and Proposed en
 
 | # | Decision | Status |
 |---|----------|--------|
+| [R47F](entries/R47F-parity-with-upstream-and-gpu-placement.md) | Parity: fp32 has the noise of the upstream model, fp16 is over the limits of the spec; GPU placement | evidence; used by 957B |

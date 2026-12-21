@@ -10,3 +10,4 @@ accepted entry uses, or that a later measurement replaces, is in [historical.md]
 
 | # | Decision | Status |
 |---|----------|--------|
+| [0SQZ](entries/0SQZ-pipeline-comparison-rf-detr-and-yolox.md) | RF-DETR medium against YOLOX in the whole-body pipeline: almost equal keypoints, 6 fewer frames | evidence |
