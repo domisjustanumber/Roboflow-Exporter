@@ -5,12 +5,8 @@ import shutil
 from pathlib import Path
 
 import numpy as np
-import pytest
 import yaml
-from skellytracker.core.detectors.catalog import (
-    DetectorUnavailableError,
-    load_detector_sidecar,
-)
+from skellytracker.core.detectors.catalog import load_detector_sidecar
 from skellytracker.core.pipelines import load_pipeline
 
 from roboflow_exporter.families.rfdetr import CLASS_FILE, FOLDER, SIZES
@@ -33,8 +29,6 @@ def test_the_sidecar_names_the_files_of_the_lineage_records() -> None:
             assert hashes[artifact["filename"]] == artifact["sha256"]
 
 
-# Remove the mark when `pyproject.toml` pins a skellytracker that has the decode of `selection: top_k`.
-@pytest.mark.xfail(strict=True, raises=DetectorUnavailableError, reason="the pinned skellytracker has no top_k decode")
 def test_the_sidecar_and_the_pipeline_load_in_skellytracker() -> None:
     assert load_detector_sidecar(f"rfdetr@roboflow-exporter=={project_version()}", ROOT).model_id == "rfdetr"
     load_pipeline(f"rfdetr-rtmw-wholebody@roboflow-exporter=={project_version()}", user_root=ROOT)

@@ -19,8 +19,9 @@ dev = [
 ]
 
 [tool.uv.sources]
-# A full commit SHA of the branch dom/sidecars-pipelines, until the 2.0.0 pre-release.
-skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "fe45b1e42aadb9b1bb07aacbcd66f8c470458e19" }
+# A full commit SHA of the branch dom/top-k-decode (the PR of the top_k decode into dom/sidecars-pipelines).
+# Move it to dom/sidecars-pipelines after the merge, and to the 2.0.0 pre-release when it exists.
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "055919d9ebb52389cd0006a5fbf1f2b24c79358e" }
 
 [tool.pytest.ini_options]
 testpaths = ["tools/tests", "tests"]
