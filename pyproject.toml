@@ -3,6 +3,8 @@ name = "roboflow-exporter"
 version = "0.2.0"
 description = "Exports RF-DETR detection models to ONNX and writes their sidecar for skellytracker"
 requires-python = "==3.13.18"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
 dependencies = [
     "skellytracker",
     # The versions of the uv.lock of skellytracker.

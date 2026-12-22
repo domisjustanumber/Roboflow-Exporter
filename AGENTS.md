@@ -103,6 +103,9 @@ A blocked request fails the test.
 - The user decides each graph change of the graph review.
 - Never put an image or an ONNX file in git or in a PR.
 - Do not read the code of another branch of this repo or of another exporter. Work on `v2`.
+- The licence of this repository is AGPL-3.0-or-later
+  ([ADR-B605](decisions/entries/B605-licence-of-this-repository.md)). It does not cover an imported skill,
+  the kit text or the model weights.
 - Rulings of the user against a line above, or against the guide: [ADR-ZJD9](decisions/entries/ZJD9-scope-and-rulings-of-the-rebuild.md).
 Change only the code that your task needs.
 

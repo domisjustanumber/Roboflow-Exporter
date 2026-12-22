@@ -83,7 +83,16 @@ The files go in `exports/`. Do not edit a sidecar or a pipeline by hand.
   ([ADR-0SQZ](decisions/entries/0SQZ-pipeline-comparison-rf-detr-and-yolox.md)).
 - **One person.** The pipeline follows one person. No test used a scene with more than one person.
 
-## Licence of the models
+## Licence
+
+This repository has the licence [AGPL-3.0-or-later](LICENSE), the same as skellytracker. If you distribute a
+changed copy, or let people use it over a network, you must give them its source code. The licence does
+not cover:
+
+- the skill [`writing-for-agents`](.agents/skills/writing-for-agents/LICENSE), which has the MIT licence;
+- the agent files and tools from [freemocap/project](https://github.com/freemocap/project), which has no licence
+  file. [`kit.toml`](kit.toml) lists them;
+- the model weights.
 
 The RF-DETR weights have the licence Apache-2.0. The sidecar also names the training datasets. One of
 them, Objects365, is available only for academic use [@objects365-download]. For the details, read
