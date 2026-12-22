@@ -14,10 +14,13 @@ import yaml
 from skellytracker.core.pipelines.catalog import PACKAGE_PIPELINE_ROOT
 
 from roboflow_exporter.families.rfdetr import FOLDER, MODEL_ID
-from roboflow_exporter.sidecar.writer import SOURCE, _Quoted, dump, project_version
+from roboflow_exporter.sidecar.writer import SOURCE, _Quoted, dump
 
 BUILT_IN = "yolox-rtmw-wholebody"
 PIPELINE_ID = "rfdetr-rtmw-wholebody"
+# The pipeline changes without the models, so it has its own version.
+VERSION = "0.2.1"
+NAME = "RF-DETR+RTMW"
 SIZE = "medium"
 DESCRIPTION = """\
 RF-DETR object detector, then RTMW whole-body keypoints (133 points) for one person.
@@ -33,7 +36,8 @@ def write_pipeline(root: Path) -> Path:
     pipeline = yaml.safe_load((PACKAGE_PIPELINE_ROOT / f"{BUILT_IN}.pipeline.yaml").read_text(encoding="utf-8"))
     pipeline["schema_version"] = _Quoted(pipeline["schema_version"])
     pipeline["pipeline_id"] = PIPELINE_ID
-    pipeline["source"] = {"name": SOURCE, "version": project_version()}
+    pipeline["name"] = NAME
+    pipeline["source"] = {"name": SOURCE, "version": VERSION}
     pipeline["description"] = DESCRIPTION
     (person,) = (node for node in pipeline["nodes"] if node["id"] == "person")
     person["params"] = {

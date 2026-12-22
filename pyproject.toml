@@ -22,7 +22,7 @@ dev = [
 
 [tool.uv.sources]
 # A full commit SHA of the branch dom/sidecars-pipelines. Move it to the 2.0.0 pre-release when it exists.
-skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "055919d9ebb52389cd0006a5fbf1f2b24c79358e" }
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "175a117afdc02c282f5ea11e2e870a334f7ca4cb" }
 
 [tool.pytest.ini_options]
 testpaths = ["tools/tests", "tests"]

@@ -1,9 +1,10 @@
 ---
-schema_version: "2.0.0-alpha.1"
+schema_version: "2.0.0-alpha.2"
 pipeline_id: rfdetr-rtmw-wholebody
+name: RF-DETR+RTMW
 source:
   name: roboflow-exporter
-  version: 0.2.0
+  version: 0.2.1
 description: 'RF-DETR object detector, then RTMW whole-body keypoints (133 points) for one person.
 
 

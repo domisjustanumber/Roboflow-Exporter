@@ -11,7 +11,7 @@ from skellytracker.core.pipelines import load_pipeline
 
 from roboflow_exporter.families.rfdetr import CLASS_FILE, FOLDER, SIZES
 from roboflow_exporter.parity.pairing import pair
-from roboflow_exporter.sidecar.pipeline import write_pipeline
+from roboflow_exporter.sidecar.pipeline import VERSION, write_pipeline
 from roboflow_exporter.sidecar.writer import project_version
 
 ROOT = Path(__file__).parents[1] / "exports"
@@ -31,7 +31,7 @@ def test_the_sidecar_names_the_files_of_the_lineage_records() -> None:
 
 def test_the_sidecar_and_the_pipeline_load_in_skellytracker() -> None:
     assert load_detector_sidecar(f"rfdetr@roboflow-exporter=={project_version()}", ROOT).model_id == "rfdetr"
-    load_pipeline(f"rfdetr-rtmw-wholebody@roboflow-exporter=={project_version()}", user_root=ROOT)
+    load_pipeline(f"rfdetr-rtmw-wholebody@roboflow-exporter=={VERSION}", user_root=ROOT)
 
 
 def test_the_pipeline_file_is_the_output_of_the_writer(tmp_path: Path) -> None:
