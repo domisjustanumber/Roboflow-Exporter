@@ -1,0 +1,102 @@
+# Roboflow-Exporter
+
+This repository exports the [RF-DETR](https://github.com/roboflow/rf-detr/tree/0a3c21b362e0655b3b89d5bce66e74a264a317f5)
+object detectors of Roboflow to ONNX for [skellytracker](https://github.com/domisjustanumber/skellytracker),
+the tracking backend of FreeMoCap. It also writes the files that skellytracker needs to run them:
+
+- a **sidecar**: a YAML file that describes the input, the output and the licence of a model;
+- a **pipeline**: a YAML file that connects models. The pipeline `rfdetr-rtmw-wholebody` finds a person
+  with RF-DETR medium, then finds 133 whole-body keypoints with RTMW.
+
+The models and the pipeline are experimental. The ONNX files are not in git. Get them from
+[freemocap-experimental](https://huggingface.co/domscott/freemocap-experimental) on Hugging Face.
+
+## Models
+
+Each model detects the 80 COCO classes. The default score threshold is 0.5.
+
+| Size | Input | fp32 file | fp16 file |
+|---|---|---|---|
+| nano | 384 x 384 | 108 MB | 54 MB |
+| small | 512 x 512 | 115 MB | 58 MB |
+| medium | 576 x 576 | 122 MB | 61 MB |
+| large | 704 x 704 | 124 MB | 62 MB |
+
+The published files have batch size 3. skellytracker converts them to the batch size that it needs.
+
+## Run the pipeline
+
+You need [uv](https://docs.astral.sh/uv/). Run `uv sync` in a clone of this repository. It installs a
+skellytracker that can run RF-DETR. An older skellytracker cannot run the pipeline.
+
+Then run this code with `uv run python`:
+
+```python
+import cv2
+from skellytracker.core.detectors.model_download import download_models
+from skellytracker.core.detectors.source_refresh import refresh_model_source
+from skellytracker.core.pipelines import Frame, load_pipeline, plan_pipeline_download, start_pipeline
+
+refresh_model_source("experimental")  # gets the YAML files from Hugging Face
+config = load_pipeline("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.0")
+download_models(plan_pipeline_download(config))  # gets the ONNX files
+
+with start_pipeline(config, camera_ids=["cam0"], running_mode="image", execution_provider="cpu") as run:
+    result = run.process(Frame(cv2.imread("image.jpg"), frame_index=0))
+
+body = result["wholebody"]
+if body.present[0]:
+    print(body.point_names[0], body.xy[0, 0], body.score[0, 0])
+```
+
+You must give the version `==0.2.0`. skellytracker does not load an experimental pipeline without it.
+
+## Export the models
+
+1. Download the checkpoints into `model_cache/`.
+   [`families/rfdetr/__init__.py`](roboflow_exporter/families/rfdetr/__init__.py) gives the file name, the
+   address and the SHA-256 of each one. The export stops when a hash is different.
+2. Export the ONNX files. This command uses a second environment, which has `rfdetr` and torch:
+
+   ```
+   uv run --project export_env python -m roboflow_exporter.export.chain rfdetr
+   ```
+
+   To export only some sizes, add for example `--sizes nano,small`.
+3. Write the sidecar. Then write the pipeline, which holds the hash of the sidecar:
+
+   ```
+   uv run python -m roboflow_exporter.sidecar.writer rfdetr
+   uv run python -m roboflow_exporter.sidecar.pipeline
+   ```
+
+The files go in `exports/`. Do not edit a sidecar or a pipeline by hand.
+
+## Known limits
+
+- **Accuracy of fp16.** The boxes and the scores of the fp16 files differ from the upstream model by more
+  than the sidecar spec permits, in all sizes. The upstream model has errors of a similar size when it
+  runs in float16. In fp32, the scores of medium and large are also a little over the limit
+  ([ADR-R47F](decisions/entries/R47F-parity-with-upstream-and-gpu-placement.md)).
+- **Speed.** On an RTX 3070, RF-DETR medium took 14.1 ms for an image, and the YOLOX detector of the
+  built-in pipeline took 7.5 ms. The keypoints of the two pipelines had a median difference of 1.1 px
+  ([ADR-0SQZ](decisions/entries/0SQZ-pipeline-comparison-rf-detr-and-yolox.md)).
+- **One person.** The pipeline follows one person. No test used a scene with more than one person.
+
+## Licence of the models
+
+The RF-DETR weights have the licence Apache-2.0. The sidecar also names the training datasets. One of
+them, Objects365, is available only for academic use [@objects365-download]. For the details, read
+[ADR-957B](decisions/entries/957B-export-tool-opset-fp16-and-licence.md).
+
+## Development
+
+```
+uv sync
+uv run pre-commit install
+uv run pytest
+```
+
+[`AGENTS.md`](AGENTS.md) gives the rules of this repository and the role of each folder.
+[`decisions/`](decisions/README.md) gives the reason for each decision. The sidecar and pipeline formats
+are in [skellyspecs](https://github.com/domisjustanumber/skellyspecs).
