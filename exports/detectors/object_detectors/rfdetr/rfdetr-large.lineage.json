@@ -1,0 +1,270 @@
+[
+ {
+  "file": "rfdetr-large_b1_fp32.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp32",
+  "batch": 1,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "c12a35a43b374ede484f45259e670e273e65977c8b2d17843f2a721d29861664",
+  "bytes": 123714545,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b1_fp16.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp16",
+  "batch": 1,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "81a386529f73ec6609dc02e42e18e03d8ff2fcc4bb8e22bfeb0d6421c2b3475a",
+  "bytes": 62054613,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b2_fp32.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp32",
+  "batch": 2,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "2ad2594a24ea29d1867d20dce0c165f1007885cdbbf6a9b8fea4f6216f1741ad",
+  "bytes": 123714545,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b2_fp16.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp16",
+  "batch": 2,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "e5742280e18b55958e7958707da3835c599812c904f7d28652dd1500e50e7cf7",
+  "bytes": 62054613,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b3_fp32.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp32",
+  "batch": 3,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "1081874ffe57f00b4daab1e6f46a440869fec2dcdc03b5a9517c94e4d49dcbf6",
+  "bytes": 123714545,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b3_fp16.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp16",
+  "batch": 3,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "d6c024f3e159741ac04e8aa8ef78fa1d4fdfc097b3fd4e693f2ac499f1b139d5",
+  "bytes": 62054613,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b6_fp32.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp32",
+  "batch": 6,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": null,
+  "sha256": "35c71140cb3066b3bb1b484d4d97c94613916b94cd07a02ae36496ec1437ba6e",
+  "bytes": 123714545,
+  "published": null
+ },
+ {
+  "file": "rfdetr-large_b6_fp16.onnx",
+  "family": "rfdetr",
+  "size": "large",
+  "precision": "fp16",
+  "batch": 6,
+  "upstream": {
+   "library": "rfdetr",
+   "version": "1.13.2",
+   "tag": "1.13.2",
+   "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5"
+  },
+  "checkpoint": {
+   "url": "https://repo.roboflow.com/rfdetr/rf-detr-large-2026.pth",
+   "sha256": "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"
+  },
+  "export": {
+   "tool": "torch 2.14.1",
+   "opset": 20,
+   "ir_version": 9
+  },
+  "graph_changes": [
+   "encoder proposals calculated one time and expanded to the batch (ADR-E6AD)",
+   "batch dimension of each constant Reshape target written as -1 (ADR-E6AD)"
+  ],
+  "fp16": {
+   "tool": "onnxconverter-common 1.16.0",
+   "settings": {
+    "keep_io_types": true,
+    "op_block_list": "default and GridSample"
+   },
+   "steps": "drop_noop_casts, casts to float16, value_info removed"
+  },
+  "sha256": "f90539bd831b9c1780f6445048d570bd750d3a4aeb6ae9cbd09cbf309920a941",
+  "bytes": 62054613,
+  "published": null
+ }
+]

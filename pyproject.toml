@@ -1,43 +1,28 @@
 [project]
 name = "roboflow-exporter"
-version = "0.1.0"
-description = "Export RF-DETR models (Nano-Large) to ONNX at benchmark resolutions"
-requires-python = ">=3.14"
+version = "0.2.0"
+description = "Exports RF-DETR detection models to ONNX and writes their sidecar for skellytracker"
+requires-python = "==3.13.18"
 dependencies = [
-    "rfdetr==1.11.2",
-    "torch==2.14.1+cu130; sys_platform == 'win32' or sys_platform == 'linux'",
-    "torchvision==0.29.1+cu130; sys_platform == 'win32' or sys_platform == 'linux'",
-    "onnx==1.23.2",
-    "onnxruntime-gpu==1.31.0; sys_platform == 'win32' or sys_platform == 'linux'",
-    "onnxruntime==1.31.0; sys_platform == 'darwin'",
-    "numpy==2.5.4",
-    "onnxconverter-common==1.16.0",
+    "skellytracker",
+    # The versions of the uv.lock of skellytracker.
+    "numpy==2.5.5",
+    "onnx==1.22.0",
     "pyyaml==6.0.3",
-    "pillow==12.3.0",
-    # The scoring extra installs faster-coco-eval. skellybench owns the pin.
-    "skellybench[scoring]",
 ]
 
 [dependency-groups]
-dev = ["pytest==9.1.1"]
-benchmark = [
-    # Optional EP ABI plugins. CUDA is built into onnxruntime-gpu.
-    "onnxruntime-ep-openvino==1.6.1",
-    "onnxruntime-ep-nv-tensorrt-rtx-cu13==0.4.0",
+dev = [
+    "pytest==9.1.1",
+    "pre-commit==4.7.0",
+    "onnxconverter-common==1.16.0",
 ]
 
-[[tool.uv.index]]
-name = "pytorch-cu130"
-url = "https://download.pytorch.org/whl/cu130"
-explicit = true
-
 [tool.uv.sources]
-torch = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
-torchvision = [{ index = "pytorch-cu130", marker = "sys_platform == 'win32' or sys_platform == 'linux'" }]
-# v0.2.0. Pin the commit so a moved tag cannot change installed code.
-skellybench = { git = "https://github.com/domisjustanumber/skellybench.git", rev = "a1658a0b1c10d113d82799685fd5631a8473bbc7" }
+# A full commit SHA of the branch dom/sidecars-pipelines. Move it to the 2.0.0 pre-release when it exists.
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "055919d9ebb52389cd0006a5fbf1f2b24c79358e" }
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tools/tests", "tests"]
 pythonpath = ["."]
 addopts = "-q"

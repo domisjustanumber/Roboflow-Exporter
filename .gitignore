@@ -1,9 +1,44 @@
-exports/
-logs/
-*.log
+# kit:ignores
+# Local working notes (decision 0001)
 plans/
+
+# Claude Code: .claude/skills is a local link to .agents/skills, or a copy (tools/link_skills.py).
+# That folder, local settings and worktrees stay out of git.
+.claude/
+
+# Secrets and private data (decision 0001). Never commit them.
+.env*
+*.pem
+*.key
+.private-terms
+# /kit
+
+# Exporter lines (exporter guide, phase 1, step 5). Append them after the kit lines of .gitignore.
+# The kit lines already hold plans/, .claude/ and the secret files.
+
+# Exported files. The ONNX files never go into git or into a bundle.
+*.onnx
+*.onnx.data
+*.ort
+
+# Upstream checkpoints and downloads
+*.pth
+*.pt
+*.ckpt
+
+# Scratch output of export runs, trials and parity runs
+/temp/
+
+# Datasets and images of the parity run. No image goes into git.
+/data/
+
+# Python caches
 __pycache__/
-model_cache/
-build/
-.pytest_cache/
-*.tmp
+*.py[co]
+.venv/
+
+# Local folders from before the rebuild
+/exports-pre-v2/
+/model_cache/
+/build/
+/logs/
