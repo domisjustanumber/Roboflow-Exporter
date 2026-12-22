@@ -102,7 +102,7 @@ A blocked request fails the test.
 - The sidecar writer code writes each sidecar. Never write a sidecar by hand.
 - The user decides each graph change of the graph review.
 - Never put an image or an ONNX file in git or in a PR.
-- Do not read the code of another branch of this repo or of another exporter. Work on `v2`.
+- Do not read the code of another branch of this repo or of another exporter.
 - The licence of this repository is AGPL-3.0-or-later
   ([ADR-B605](decisions/entries/B605-licence-of-this-repository.md)). It does not cover an imported skill,
   the kit text or the model weights.

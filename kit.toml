@@ -39,7 +39,7 @@ RULES_ENTRY_LINK = "[ADR-0001](decisions/entries/0001-decision-log-agents-md-and
 [check_decision_log]
 # module_logs = ["server/decisions"]  # The folder of each module log.
 # old_log_dirs = []  # A folder where a log was before a move.
-target_branch = "v2"  # The rebuild branch. Set it to "main" when the rebuild lands.
+target_branch = "main"  # The branch that PRs target.
 # index_limit = 14_000  # A PR that raises a limit must add an entry.
 # entry_limit = 6_000
 # read_path_limit = 220_000
