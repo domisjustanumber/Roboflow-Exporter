@@ -27,3 +27,23 @@
   note = {Read the parts about the training data and the backbone},
   claim = {The authors use Objects365 for pre-training, and a DINOv2 backbone. The paper does not give the datasets of each released checkpoint.}
 }
+
+@misc{rf-detr-readme,
+  title = {RF-DETR: Real-Time SOTA Object Detection, Instance Segmentation, and Keypoint Detection},
+  author = {{Roboflow}},
+  url = {https://github.com/roboflow/rf-detr/blob/0a3c21b362e0655b3b89d5bce66e74a264a317f5/README.md},
+  urldate = {2026-12-23},
+  review = {excerpt},
+  note = {Read the detection table},
+  claim = {The COCO AP 50:95 of the released detection models is 48.4 for nano, 53.0 for small, 54.7 for medium and 56.5 for large.}
+}
+
+@misc{rf-detr-issue-1203,
+  title = {Resize preprocessing inconsistencies across training/predict/exported models},
+  author = {{ankandrew}},
+  url = {https://github.com/roboflow/rf-detr/issues/1203},
+  urldate = {2026-12-23},
+  review = {excerpt},
+  note = {Read the issue and its first two comments},
+  claim = {A contributor writes that the published checkpoints were trained with the Albumentations resize, with no antialias. The author of the issue replies that nano was trained before the change to Albumentations.}
+}
