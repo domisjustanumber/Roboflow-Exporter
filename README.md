@@ -38,7 +38,7 @@ from skellytracker.core.detectors.source_refresh import refresh_model_source
 from skellytracker.core.pipelines import Frame, load_pipeline, plan_pipeline_download, start_pipeline
 
 refresh_model_source("experimental")  # gets the YAML files from Hugging Face
-config = load_pipeline("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.1")
+config = load_pipeline("rfdetr-rtmw-wholebody@roboflow-exporter==0.2.2-alpha.1")
 download_models(plan_pipeline_download(config))  # gets the ONNX files
 
 with start_pipeline(config, camera_ids=["cam0"], running_mode="image", execution_provider="cpu") as run:
@@ -49,7 +49,7 @@ if body.present[0]:
     print(body.point_names[0], body.xy[0, 0], body.score[0, 0])
 ```
 
-You must give the version `==0.2.1`. skellytracker does not load an experimental pipeline without it.
+You must give the version `==0.2.2-alpha.1`. skellytracker does not load an experimental pipeline without it.
 
 ## Export the models
 

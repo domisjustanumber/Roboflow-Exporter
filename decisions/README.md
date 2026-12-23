@@ -23,6 +23,7 @@ These entries are `accepted`.
 | [ZJD9](entries/ZJD9-scope-and-rulings-of-the-rebuild.md) | Scope: RF-DETR nano to large, the pipeline, and the rulings of the user against the guide | accepted |
 | [VCR5](entries/VCR5-kit-commit-answers-and-skipped-units.md) | Kit commit, answers to the kit questions and skipped units | accepted |
 | [VD4R](entries/VD4R-skellytracker-branch-and-the-declared-format-versions.md) | skellytracker from `dom/sidecars-pipelines-jpegs`; environments and folders; declared format versions; pre-release versions | accepted |
+| [2MDY](entries/2MDY-upload-of-the-pre-release-sidecar.md) | The pre-release sidecar and pipeline are on Hugging Face, as an exception to the publish ban | accepted |
 | [957B](entries/957B-export-tool-opset-fp16-and-licence.md) | Export tool, opset 20, `GridSample` in float32 in fp16, batch 3 files, licence block | accepted |
 | [E6AD](entries/E6AD-graph-changes-of-rf-detr.md) | Two bit-identical graph changes let the batch 3 file convert to each batch | accepted |
 
