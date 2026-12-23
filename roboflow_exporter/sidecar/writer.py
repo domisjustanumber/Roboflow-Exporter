@@ -17,7 +17,7 @@ from typing import Any
 import onnx
 import yaml
 
-SCHEMA_VERSION = "2.0.0"
+SCHEMA_VERSION = "2.0.0-alpha.1"
 SOURCE = "roboflow-exporter"
 PRECISIONS = ("fp32", "fp16")
 PROJECT = Path(__file__).parents[2] / "pyproject.toml"

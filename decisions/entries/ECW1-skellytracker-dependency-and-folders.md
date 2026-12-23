@@ -1,6 +1,6 @@
 # ECW1 — The skellytracker dependency, the environments and the folder names
 
-**Status:** accepted, 2026-12-21 (follows the exporter guide and ADR-ZJD9).
+**Status:** superseded by [VD4R](VD4R-skellytracker-branch-and-the-declared-format-versions.md), 2026-12-23 (branch main). Was: accepted, 2026-12-21 (follows the exporter guide and ADR-ZJD9).
 
 ## Decision
 

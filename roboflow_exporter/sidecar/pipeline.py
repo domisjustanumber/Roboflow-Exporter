@@ -19,7 +19,7 @@ from roboflow_exporter.sidecar.writer import SOURCE, _Quoted, dump
 BUILT_IN = "yolox-rtmw-wholebody"
 PIPELINE_ID = "rfdetr-rtmw-wholebody"
 # The pipeline changes without the models, so it has its own version.
-VERSION = "0.2.1"
+VERSION = "0.2.2-alpha.1"
 NAME = "RF-DETR+RTMW"
 SIZE = "medium"
 DESCRIPTION = """\

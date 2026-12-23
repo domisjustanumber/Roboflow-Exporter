@@ -515,7 +515,7 @@ wheels = [
 
 [[package]]
 name = "roboflow-exporter"
-version = "0.2.0"
+version = "0.2.1a1"
 source = { virtual = "." }
 dependencies = [
     { name = "numpy" },
@@ -536,7 +536,7 @@ requires-dist = [
     { name = "numpy", specifier = "==2.5.5" },
     { name = "onnx", specifier = "==1.22.0" },
     { name = "pyyaml", specifier = "==6.0.3" },
-    { name = "skellytracker", git = "https://github.com/domisjustanumber/skellytracker?rev=175a117afdc02c282f5ea11e2e870a334f7ca4cb" },
+    { name = "skellytracker", git = "https://github.com/domisjustanumber/skellytracker?rev=3ea8e4f575a64abd9d4c769ff0b3d662fc8e0a7d" },
 ]
 
 [package.metadata.requires-dev]
@@ -570,10 +570,9 @@ wheels = [
 [[package]]
 name = "skellytracker"
 version = "2024.9.1019"
-source = { git = "https://github.com/domisjustanumber/skellytracker?rev=175a117afdc02c282f5ea11e2e870a334f7ca4cb#175a117afdc02c282f5ea11e2e870a334f7ca4cb" }
+source = { git = "https://github.com/domisjustanumber/skellytracker?rev=3ea8e4f575a64abd9d4c769ff0b3d662fc8e0a7d#3ea8e4f575a64abd9d4c769ff0b3d662fc8e0a7d" }
 dependencies = [
     { name = "beartype" },
-    { name = "filelock" },
     { name = "numpy" },
     { name = "numpydantic" },
     { name = "nvidia-ml-py" },

@@ -136,7 +136,7 @@ To repair the index, run `git add --renormalize .` and commit the result by itse
 ## Sidecars
 
 Source: `exporter-guide/sidecars/README.md` of
-https://github.com/domisjustanumber/skellyspecs/tree/1e971bf9a5eb1920d55557f20016cc67285690be
+https://github.com/domisjustanumber/skellyspecs/tree/3b5a3380010ae56a92099babfe8483643e83bce3
 Do not change this section here. Copy it again when the source changes.
 
 - Each path below starts at the root of that repository. Read the files on GitHub at one commit, as
