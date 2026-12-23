@@ -25,7 +25,8 @@ training code of Roboflow is not public. The dates and the public code are the e
   [on 2026-02-18](https://github.com/roboflow/rf-detr/commit/f4a4e05ba8412d4204d0488b0e8f5cc298b0dee3), after all four files.
 - The arguments in the nano, small and medium files have `square_resize_div_64=True`. They also have keys that
   release 1.2.0 does not have, so a private version of the code did the training. The large file has no arguments.
-- A contributor writes that the training used the resize of Albumentations [@rf-detr-issue-1203]. The dates do not agree with this.
+- A contributor writes that the training used the resize of Albumentations
+  ([issue 1203](https://github.com/roboflow/rf-detr/issues/1203)). The dates do not agree with this.
 
 **Method.** `decisions/scripts/TPM8_antialias.py` with skellytracker at `3ea8e4f5`, ONNX Runtime 1.30.0, OpenCV
 5.1.0 and an RTX 3070. The EP is `trt-rtx`, the precision is fp32 and the batch is 6. The two resize filters agree
@@ -67,3 +68,5 @@ do not name each person in a frame, so this measurement gives no false detection
 ## Not repeated
 
 - Do not use COCO to test the antialias option of large. No COCO image becomes smaller at 704 x 704.
+
+_Edited 2026-12-23 (no PR): citation repair._
