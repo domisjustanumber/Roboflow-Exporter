@@ -1,11 +1,16 @@
-"""The graph edits of the export chain, on small graphs."""
+"""The export chain, on small graphs."""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
 import numpy as np
 import onnx
 import pytest
 from onnx import TensorProto, helper, numpy_helper
 from onnx.reference import ReferenceEvaluator
 
-from roboflow_exporter.export.chain import convert_fp16, free_the_batch
+from roboflow_exporter.export.chain import BATCHES, convert_fp16, export_size, free_the_batch
+from roboflow_exporter.families import Size
 
 
 def constant(name: str, value: np.ndarray) -> onnx.NodeProto:
@@ -59,7 +64,9 @@ def test_convert_fp16_keeps_grid_sample_and_the_io_in_float32() -> None:
         "grid": np.array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, 0.5], np.float32).reshape(1, 2, 2, 2),
     }
     expected = ReferenceEvaluator(source).run(None, feeds)[0]
+    before = source.SerializeToString(deterministic=True)
     converted = convert_fp16(source)
+    assert source.SerializeToString(deterministic=True) == before
     assert "/noop" not in [node.name for node in converted.graph.node]
     assert not converted.graph.value_info
     types = {value.name: value.type.tensor_type.elem_type for value in onnx.shape_inference.infer_shapes(converted, strict_mode=True).graph.value_info}
@@ -68,3 +75,62 @@ def test_convert_fp16_keeps_grid_sample_and_the_io_in_float32() -> None:
     assert types.get(by_name["/grid"].input[0]) == TensorProto.FLOAT
     assert {value.type.tensor_type.elem_type for value in [*converted.graph.input, *converted.graph.output]} == {TensorProto.FLOAT}
     np.testing.assert_allclose(ReferenceEvaluator(converted).run(None, feeds)[0], expected, atol=2e-3)
+
+
+def test_convert_fp16_keeps_the_type_of_a_cast_with_saturate() -> None:
+    # `helper.make_node` writes `saturate` before `to`, and its value 1 is also the number of the type float32.
+    nodes = [
+        helper.make_node("Cast", ["x"], ["whole"], name="/int", to=TensorProto.INT64, saturate=1),
+        helper.make_node("Cast", ["whole"], ["back"], name="/float", to=TensorProto.FLOAT, saturate=1),
+        helper.make_node("Neg", ["back"], ["y"], name="/last"),
+    ]
+    source = model(nodes, [("x", [2])], [2])
+    result = ReferenceEvaluator(convert_fp16(source)).run(None, {"x": np.float32([1.7, 2.2])})[0]
+    np.testing.assert_array_equal(result, np.float32([-1, -2]))
+
+
+VALUES = SimpleNamespace(
+    MODEL_ID="tiny", FOLDER="detectors/object_detectors/tiny", UPSTREAM={}, GRAPH_CHANGES=[],
+    SIZES={"small": Size("Tiny", 4, "tiny.pth", "https://example.org/tiny.pth", "0" * 64)},
+)
+
+
+def adapter(exports: list, change: float) -> SimpleNamespace:
+    """An upstream whose second run adds `change` to a constant of the graph."""
+
+    def raw_export(_model: None, batch: int, _opset: int, folder: Path) -> Path:
+        exports.append(batch)
+        graph = reshape(batch)
+        graph.graph.node.insert(0, constant("bias", np.float32(1 + change * (len(exports) > len(BATCHES)))))
+        graph.graph.node[-1].CopyFrom(helper.make_node("Add", ["r", "bias"], ["y"], name="/add"))
+        folder.mkdir()
+        onnx.save(graph, folder / "model.onnx")
+        return folder / "model.onnx"
+
+    return SimpleNamespace(load=lambda size, weights: None, raw_export=raw_export)
+
+
+@pytest.fixture(autouse=True)
+def _versions(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Only the export environment has torch."""
+    monkeypatch.setattr("roboflow_exporter.export.chain.version", lambda name: "0")
+
+
+def test_export_size_writes_each_file_with_its_lineage(tmp_path: Path) -> None:
+    exports: list[int] = []
+    export_size(VALUES, adapter(exports, 0), "small", tmp_path, tmp_path)
+    folder = tmp_path / VALUES.FOLDER
+    records = json.loads((folder / "tiny-small.lineage.json").read_text(encoding="utf-8"))
+    assert exports == [*BATCHES, *BATCHES]
+    assert [(record["batch"], record["precision"]) for record in records] == [(batch, precision) for batch in BATCHES for precision in ("fp32", "fp16")]
+    assert sorted(path.name for path in folder.iterdir()) == sorted([*(record["file"] for record in records), "tiny-small.lineage.json"])
+    assert [path.name for path in tmp_path.iterdir()] == ["detectors"]
+
+
+def test_export_size_keeps_the_old_files_when_the_two_runs_differ(tmp_path: Path) -> None:
+    folder = tmp_path / VALUES.FOLDER
+    folder.mkdir(parents=True)
+    (folder / "tiny-small_b1_fp32.onnx").write_bytes(b"old")
+    with pytest.raises(RuntimeError, match="two exports of tiny-small_b1_fp32.onnx differ"):
+        export_size(VALUES, adapter([], 1), "small", tmp_path, tmp_path)
+    assert [path.read_bytes() for path in folder.iterdir()] == [b"old"]

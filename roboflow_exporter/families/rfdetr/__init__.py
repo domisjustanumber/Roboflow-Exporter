@@ -1,6 +1,8 @@
 """The plain values of the family `rfdetr`. This module does not import the upstream library."""
 from __future__ import annotations
 
+from roboflow_exporter.families import Size
+
 MODEL_ID = "rfdetr"
 FOLDER = "detectors/object_detectors/rfdetr"
 UPSTREAM = {
@@ -10,16 +12,15 @@ UPSTREAM = {
     "commit": "0a3c21b362e0655b3b89d5bce66e74a264a317f5",
 }
 _URL = "https://repo.roboflow.com/rfdetr/"
-# size: (upstream class, input side, checkpoint file, checkpoint address, SHA-256 of the checkpoint)
 SIZES = {
-    "nano": ("RFDETRNano", 384, "rf-detr-nano.pth", _URL + "nano_coco/checkpoint_best_regular.pth",
-             "d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d"),
-    "small": ("RFDETRSmall", 512, "rf-detr-small.pth", _URL + "small_coco/checkpoint_best_regular.pth",
-              "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33"),
-    "medium": ("RFDETRMedium", 576, "rf-detr-medium.pth", _URL + "medium_coco/checkpoint_best_regular.pth",
-               "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"),
-    "large": ("RFDETRLarge", 704, "rf-detr-large-2026.pth", _URL + "rf-detr-large-2026.pth",
-              "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"),
+    "nano": Size("RFDETRNano", 384, "rf-detr-nano.pth", _URL + "nano_coco/checkpoint_best_regular.pth",
+                 "d8d6b9ee57d4d0ed2b1f305163624712a0532cb7bce0c747317984fc5457440d"),
+    "small": Size("RFDETRSmall", 512, "rf-detr-small.pth", _URL + "small_coco/checkpoint_best_regular.pth",
+                 "d81979a9213a2109345158ce9232668df4c1ae52e9b8db3f2ec0a8cbad959b33"),
+    "medium": Size("RFDETRMedium", 576, "rf-detr-medium.pth", _URL + "medium_coco/checkpoint_best_regular.pth",
+                 "749ff6071828aaffac63e204c4f4135ed3d6cdae4d702e086c360edc3b5768c8"),
+    "large": Size("RFDETRLarge", 704, "rf-detr-large-2026.pth", _URL + "rf-detr-large-2026.pth",
+                 "0f4e20e19a99c0f8a62b5685f57f6c8b5c371c59081feda6752a0561a79ccf38"),
 }
 QUERIES = 300
 LOGITS = 91

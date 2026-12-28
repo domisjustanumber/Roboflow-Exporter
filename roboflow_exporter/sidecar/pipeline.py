@@ -7,14 +7,15 @@ Only the node `person` differs from the built-in, so that a comparison of the tw
 from __future__ import annotations
 
 import argparse
-import hashlib
 from pathlib import Path
 
 import yaml
 from skellytracker.core.pipelines.catalog import PACKAGE_PIPELINE_ROOT
 
+from roboflow_exporter.artifacts import sha256
 from roboflow_exporter.families.rfdetr import FOLDER, MODEL_ID
-from roboflow_exporter.sidecar.writer import SOURCE, _Quoted, dump
+from roboflow_exporter.sidecar.writer import SOURCE
+from roboflow_exporter.sidecar.yaml_file import Quoted, dump
 
 BUILT_IN = "yolox-rtmw-wholebody"
 PIPELINE_ID = "rfdetr-rtmw-wholebody"
@@ -34,7 +35,7 @@ built-in pipeline. It needs a skellytracker that has the decode of `selection: t
 def write_pipeline(root: Path) -> Path:
     """Write the pipeline file in the export root and return its path."""
     pipeline = yaml.safe_load((PACKAGE_PIPELINE_ROOT / f"{BUILT_IN}.pipeline.yaml").read_text(encoding="utf-8"))
-    pipeline["schema_version"] = _Quoted(pipeline["schema_version"])
+    pipeline["schema_version"] = Quoted(pipeline["schema_version"])
     pipeline["pipeline_id"] = PIPELINE_ID
     pipeline["name"] = NAME
     pipeline["source"] = {"name": SOURCE, "version": VERSION}
@@ -42,7 +43,7 @@ def write_pipeline(root: Path) -> Path:
     (person,) = (node for node in pipeline["nodes"] if node["id"] == "person")
     person["params"] = {
         "key": f"{MODEL_ID}@{SOURCE}",
-        "sidecar_sha256": _Quoted(hashlib.sha256((root / FOLDER / f"{MODEL_ID}.yaml").read_bytes()).hexdigest()),
+        "sidecar_sha256": Quoted(sha256(root / FOLDER / f"{MODEL_ID}.yaml")),
         "size": SIZE,
         "object_decode": {"keep_classes": ["person"]},
     }
