@@ -110,7 +110,9 @@ A blocked request fails the test.
 - Take the size and the input side from the weights. Take the class names from the checkpoint or from the
   caller. Upstream gives a model with no names the COCO names, with no error.
 - A file of the Roboflow platform has no class names, and its first class slot is the background. A file of a local
-  `rfdetr` run has the first class in the first slot. The user must check names that come from the account.
+  `rfdetr` run has the first class in the first slot. The one exception is a file of `rfdetr` 1.5 or older that learned
+  from a dataset in the COCO format: its first slot has no class. The user must check names that come from the account.
+  The names must be valid before the conversion ([ADR-BGT9](decisions/entries/BGT9-which-class-slot-has-which-name.md)).
 - The convert step takes the detection models nano to large. It refuses each other kind of model.
 - `roboflow_exporter/plugin/` is the converter plugin `roboflow` of FreeMoCap
   ([ADR-R2M5](decisions/entries/R2M5-the-converter-plugin.md)). Follow `specs/plugins/` of freemocap. Send a fault of that
@@ -119,7 +121,9 @@ A blocked request fails the test.
   index or from a wheel file in that folder, never from git. The plugin has no `onnxruntime`.
 - The plugin gets a model of a Roboflow account only with "Sign in with Roboflow", as a public client with PKCE. Put no
   client secret in this repository. Keep no token, write no token to the log, and send the token only to Roboflow.
-- `tools/build_plugin.py` makes the zip of the plugin. Keep the publishing layer out of the zip.
+- `uv run python -m freemocap_plugin_kit.pack export_env temp/plugin` makes the zip of the plugin. It takes
+  only files that git has. `exclude` in `export_env/pyproject.toml` keeps the publishing layer out of the zip.
+- Use `freemocap_plugin_kit` for each thing that it has. Write no second version of it.
 - Put a system in `systems` of `export_env/pyproject.toml` only after a test on that system.
 - RF-DETR gives boxes and no points. The plugin puts the model in the place of the box detector of an installed
   pipeline, or imports only the model.

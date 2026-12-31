@@ -122,45 +122,59 @@ def download(host: Any, url: str, target: Path) -> None:
             raise PluginError("The download of the weights stopped. Try again.") from None
 
 
-def weights_from_the_account(host: Any) -> tuple[Path, str, list[str]]:
-    """Sign in, let the user pick a model and download it. Return the file, the name of the project and the class names.
+def pick_and_download(host: Any, token: str) -> tuple[Path, str, list[str]]:
+    """Let the user pick a model and download it. Return the file, the name of the project and the class names.
 
     A file of Roboflow does not record its class names, and the class list of a dataset version can be empty. Then the names are
     those of the project, which can be different now. So the user must check them.
     """
-    client_id, tokens = sign_in(host)
-    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-
     def get(*path: str) -> Any:
-        address = "/".join([API, *(quote(part, safe="") for part in path)])
-        return request("GET", address, "Your Roboflow account did not allow this step.", headers=headers).json()
+        address = "/".join([API, *(quote(str(part), safe="") for part in path)])
+        return request("GET", address, "Your Roboflow account did not allow this step.", headers={"Authorization": f"Bearer {token}"}).json()
 
+    workspace = get()["workspace"]
+    projects = {
+        project["id"].split("/")[-1]: project
+        for project in get(workspace)["workspace"]["projects"] if project["type"] == "object-detection"
+    }
+    if not projects:
+        raise PluginError(f"The Roboflow workspace {workspace} has no object detection project.")
+    while True:
+        project = host.choose("Choose the project", {key: value["name"] for key, value in projects.items()})
+        models = {model["url"]: model for model in get(workspace, project, "models") if usable(model)}
+        if models:
+            break
+        host.notice(f"{projects[project]['name']} has no RF-DETR model of the sizes nano, small, medium or large. Choose another project.")
+    model = host.choose("Choose the model", {url: f"{model['name']} ({model['modelType']})" for url, model in models.items()})
+    version = models[model].get("version")
+    classes = get(workspace, project, version)["version"].get("classes") if version else None
+    # The ID is `<project>/<version>` or `<workspace>/<model>`. Its last part is the address of the weights.
+    address = get(workspace, project, model.split("/", 1)[1], "ptFile")["weightsUrl"]
+    target = host.work_folder / "weights.pt"
+    download(host, address, target)
+    return target, projects[project]["name"], classes or sorted(projects[project].get("classes") or {})
+
+
+def end_the_access(host: Any, client_id: str, tokens: dict[str, Any]) -> None:
+    """Revoke each token. Roboflow gives a refresh token also when no one asks for it."""
+    ended = True
+    for name in ("refresh_token", "access_token"):
+        if name in tokens:
+            try:
+                requests.post(f"{APP}/oauth/revoke", data={"token": tokens[name], "client_id": client_id}, timeout=4).raise_for_status()
+            except requests.RequestException:
+                ended = False
+    if not ended:
+        host.notice("FreeMoCap could not end its access to your Roboflow account. It keeps no key, and the access ends by itself later.")
+
+
+def weights_from_the_account(host: Any) -> tuple[Path, str, list[str]]:
+    """Sign in, and get the weights of a model that the user picks. Return what `pick_and_download` returns."""
     try:
-        workspace = get()["workspace"]
-        projects = {
-            project["id"].split("/")[-1]: project
-            for project in get(workspace)["workspace"]["projects"] if project["type"] == "object-detection"
-        }
-        if not projects:
-            raise PluginError(f"The Roboflow workspace {workspace} has no object detection project.")
-        while True:
-            project = host.choose("Choose the project", {key: value["name"] for key, value in projects.items()})
-            models = {model["url"]: model for model in get(workspace, project, "models") if usable(model)}
-            if models:
-                break
-            host.notice(f"{projects[project]['name']} has no RF-DETR model of the sizes nano, small, medium or large. Choose another project.")
-        model = host.choose("Choose the model", {url: f"{model['name']} ({model['modelType']})" for url, model in models.items()})
-        version = models[model].get("version")
-        classes = get(workspace, project, version)["version"].get("classes") if version else None
-        # The ID is `<project>/<version>` or `<workspace>/<model>`. Its last part is the address of the weights.
-        address = get(workspace, project, model.split("/", 1)[1], "ptFile")["weightsUrl"]
-        target = host.work_folder / "weights.pt"
-        download(host, address, target)
-        return target, projects[project]["name"], classes or sorted(projects[project].get("classes") or {})
-    finally:
+        client_id, tokens = sign_in(host)
         try:
-            for name in ("refresh_token", "access_token"):  # Roboflow gives a refresh token also when no one asks for it
-                if name in tokens:
-                    requests.post(f"{APP}/oauth/revoke", data={"token": tokens[name], "client_id": client_id}, timeout=4).raise_for_status()
-        except requests.RequestException:
-            host.notice("FreeMoCap could not end its access to your Roboflow account. The access ends by itself after 30 days at most.")
+            return pick_and_download(host, tokens["access_token"])
+        finally:
+            end_the_access(host, client_id, tokens)
+    except (ValueError, KeyError, TypeError, AttributeError) as error:  # not JSON, or JSON with an other form
+        raise PluginError("Roboflow gave an answer that this plugin does not know. Look for a newer version of the plugin.") from error

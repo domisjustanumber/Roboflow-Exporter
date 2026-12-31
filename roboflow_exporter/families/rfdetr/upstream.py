@@ -51,20 +51,41 @@ def _upstream_class(weights: dict[str, Any], recorded: str | None) -> tuple[str,
     return recorded if recorded in names else names[-1 if side >= SIZES["large"].side else 0], side
 
 
-def open_checkpoint(path: Path) -> tuple[Any, list[str] | None]:
+def _class_names(record: dict[str, Any], arguments: Any) -> list[str | None] | None:
+    """Return the class names that a checkpoint records, in the order of the slots, or None.
+
+    `rfdetr` 1.5 and older gave slot 0 to the group category of a Roboflow export in the COCO format, and did not record it:
+    https://github.com/roboflow/rf-detr/blob/4817470bb00d335302d342df8d6570fffd549bcf/src/rfdetr/detr.py#L308
+    Only these versions saved the arguments as a namespace. Version 1.6 and newer record one name for each slot.
+    """
+    names = record.get("class_names")
+    if not isinstance(names, (list, tuple)) or not names or not all(isinstance(name, str) for name in names):
+        return None
+    shifted = isinstance(arguments, argparse.Namespace) and record.get("dataset_file") == "roboflow"
+    return [*([None] if shifted else []), *names]
+
+
+def open_checkpoint(path: Path) -> tuple[Any, list[str | None] | None]:
     """Return the upstream model of a checkpoint and the class names that the checkpoint records.
 
     The file can come from a user, so it opens only as data: a pickle that runs code raises an error. Each
     weight of the checkpoint must be in the model, unchanged.
     """
-    with torch.serialization.safe_globals([argparse.Namespace, types.SimpleNamespace]):  # the training arguments
-        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
-    if not isinstance(checkpoint, dict) or "model" not in checkpoint:
+    try:
+        with torch.serialization.safe_globals([argparse.Namespace, types.SimpleNamespace]):  # the training arguments
+            checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    except OSError:
+        raise
+    except Exception as error:  # an other file gives almost any error: IndexError for a text file, KeyError for random bytes
+        raise ValueError(f"{path.name} is not a weights file, or it holds code that could run on your computer") from error
+    if not isinstance(checkpoint, dict) or not isinstance(checkpoint.get("model"), dict):
         raise ValueError(f"{path.name} is not a final checkpoint of rfdetr, for example checkpoint_best_total.pth")
     weights, arguments = checkpoint["model"], checkpoint.get("args") or {}
-    record = {**(arguments if isinstance(arguments, dict) else vars(arguments)), **(checkpoint.get("model_config") or {})}
+    record = {**(arguments if isinstance(arguments, dict) else getattr(arguments, "__dict__", {})), **(checkpoint.get("model_config") or {})}
     name, side = _upstream_class(weights, checkpoint.get("model_name"))
-    options = {key: record[key] for key in ("num_queries", "num_select", "group_detr") if record.get(key)}
+    # Only these numbers of the record go to upstream. Its other settings can name a file or an address.
+    counts = {key: record.get(key) for key in ("num_queries", "num_select", "group_detr")}
+    options = {key: count for key, count in counts.items() if type(count) is int and count > 0}
     model = getattr(rfdetr, name)(pretrain_weights=str(path.resolve()), resolution=side, device="cpu", **options)
     loaded = model.model.model.state_dict()
     # `_kp_active_mask` is a buffer of the keypoint head. A detection model does not use it.
@@ -73,16 +94,20 @@ def open_checkpoint(path: Path) -> tuple[Any, list[str] | None]:
     changed = [key for key, value in weights.items() if not torch.equal(value.to(loaded[key].dtype), loaded[key])]
     if changed:
         raise ValueError(f"{path.name}: the load changed {changed[:5]}")
-    names = record.get("class_names")
-    return model, list(names) if names else None
+    return model, _class_names(record, arguments)
 
 
 def model_facts(model: Any, names: list[str | None] | None) -> ModelFacts:
     """Return the facts of a model. Without names, upstream uses the COCO names, also when they are wrong."""
     if not names:
-        raise MissingClassNamesError("the checkpoint does not record its class names")
+        raise MissingClassNamesError("The checkpoint does not record its class names.")
     config, logits = model.model_config, model.model.model.class_embed.bias.shape[0]
     return ModelFacts(type(model).__name__, config.resolution, config.num_queries, logits, config.num_select, class_slots(names, logits))
+
+
+def record_classes(model: Any, facts: ModelFacts) -> None:
+    """Put the classes of the facts in the model. The export writes the names of the model into the metadata of the file."""
+    model.model.class_names = [name or "" for name in facts.classes]
 
 
 def load(size: str, weights: Path) -> Any:

@@ -23,7 +23,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-freemocap-plugin-kit = { path = "export_env/freemocap_plugin_kit-0.1.0.dev0-py3-none-any.whl" }
+freemocap-plugin-kit = { path = "export_env/freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl" }
 # A full commit SHA of the branch dom/sidecars-pipelines-jpegs. Move it to the 2.0.0 pre-release when it exists.
 skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "3ea8e4f575a64abd9d4c769ff0b3d662fc8e0a7d" }
 

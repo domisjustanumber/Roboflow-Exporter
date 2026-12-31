@@ -4,6 +4,7 @@ name = "roboflow-exporter-export-env"
 version = "0.1.0"
 description = "The converter plugin for RF-DETR: the upstream library rfdetr and torch"
 requires-python = "==3.13.18"
+license = "AGPL-3.0-or-later"
 dependencies = [
     "rfdetr==1.13.2",
     "torch==2.14.1",
@@ -27,8 +28,13 @@ type = "converter"
 summary = "Brings an RF-DETR object detector that you trained into FreeMoCap."
 interface = "2.1.0-alpha.1"
 module = "roboflow_exporter.plugin"
-systems = ["windows-x86_64"]
+systems = ["windows-x86_64", "linux-x86_64"]
 writes = { sidecar = "2.0.0-alpha.2", pipeline = "2.0.0-alpha.3" }
+
+[tool.freemocap.pack]
+include = ["../LICENSE", "../roboflow_exporter/**/*.py"]
+# The publishing layer.
+exclude = ["../roboflow_exporter/export/published.py", "../roboflow_exporter/parity/*", "../roboflow_exporter/sidecar/pipeline.py"]
 
 [tool.uv]
 # FreeMoCap starts the module from its folder. An installed project does not start after a move of the folder.
@@ -36,7 +42,7 @@ package = false
 
 [tool.uv.sources]
 # Built from packages/freemocap-plugin-kit of freemocap. Not git: the computer of a user can have no git.
-freemocap-plugin-kit = { path = "freemocap_plugin_kit-0.1.0.dev0-py3-none-any.whl" }
+freemocap-plugin-kit = { path = "freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl" }
 # On Linux, PyPI gives a torch with 2 GB of CUDA libraries. The export needs only the CPU.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]

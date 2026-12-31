@@ -10,8 +10,10 @@ The plugin follows the plugin spec of freemocap: `specs/plugins/` on the branch 
 1. **Module.** The plugin is `roboflow_exporter/plugin/`. Its name in FreeMoCap is `roboflow`.
 2. **Environment.** `export_env/` is the project of the plugin. The export of the published models uses the same
    environment. On Linux, torch comes from the CPU index of PyTorch.
-3. **Zip.** `tools/build_plugin.py` makes the zip. The publishing layer is not in it.
-4. **Helper.** `freemocap-plugin-kit` is a wheel file in `export_env/`. The plugin takes no package from git.
+3. **Zip.** `freemocap_plugin_kit.pack` makes the zip. `[tool.freemocap.pack]` in `export_env/pyproject.toml` keeps the
+   publishing layer out of it.
+4. **Helper.** `freemocap-plugin-kit` is a wheel file in `export_env/`. The plugin takes no package from git. It uses the
+   helper for each thing that the helper has, for example names, licences, the place in a pipeline and the zip.
 5. **No ONNX Runtime.** The plugin has no `onnxruntime`. The comparison with upstream runs outside of it.
 6. **Sources.** The user gives a weights file of the computer, or picks a model of a Roboflow account. The account
    uses "Sign in with Roboflow", by the decision of the user. The plugin never asks for an API key.
@@ -19,10 +21,13 @@ The plugin follows the plugin spec of freemocap: `specs/plugins/` on the branch 
    detector, and puts the model in the place of that detector. The user can import only the model.
 8. **Sign-in.** The plugin is a public OAuth client. It registers itself for each import, and uses PKCE and a callback
    address on the computer. It has no client secret. It keeps no token, and revokes the token after the download.
-9. **Systems.** `systems` names only Windows. An other system joins after a test on it.
-10. **Class names of a platform model.** A file of the Roboflow platform records no class names. Its first class slot
-    is the background, and the classes come after it. The plugin takes the names from the dataset version. When that
-    list is empty, it takes the names of the project in alphabetical order. The user must check the names.
+9. **Systems.** `systems` names Windows and Linux. An other system joins after a test on it.
+10. **Version of an import.** The source version of each import is `1.0.0`. A new import with the same name replaces the
+    old one, so an update of the plugin must not change the key of a model.
+11. **Settings of a file.** From the settings of a checkpoint, only three numbers go to `rfdetr`: `num_queries`,
+    `num_select` and `group_detr`. Each other setting can name a file or an address, so it does not go there.
+
+The class of each slot: [ADR-BGT9](BGT9-which-class-slot-has-which-name.md).
 
 ## Reason
 
@@ -36,21 +41,15 @@ The plugin follows the plugin spec of freemocap: `specs/plugins/` on the branch 
   address where a client registers itself, and accepts a client with no secret [@roboflow-oauth-discovery]. The
   callback address must match the registered address exactly [@roboflow-oauth-start], so a free port needs a new
   registration.
-- Item 10: the Roboflow package puts a background name before the class names of an RF-DETR model
-  ([`model_processor.py`](https://github.com/roboflow/roboflow-python/blob/9edc22c043f9f85e7b3b2cae943a5772d43d1399/roboflow/util/model_processor.py#L995-L996)),
-  and the Roboflow server removes it again
-  ([`rfdetr.py`](https://github.com/roboflow/inference/blob/67ecf76b0629f3b26db05b0ef0b2f66933c2c6e7/inference/models/rfdetr/rfdetr.py#L602-L610)).
-  With no empty first slot, each label is wrong by one class. The classes of a project can change after the training,
-  so only the user can confirm them.
 
 ## Limits
 
+- Linux: the session that writes the plugin spec ran the plugin of commit 3fcbca3 in a container with Ubuntu 24.04, on
+  the CPU, on 2026-12-30. The install, the conversion and the check of skellytracker passed. No Linux test had a window.
 - The tests use a small copy of the rules of Roboflow. Two runs used the real service on 2026-12-30, with one
   RF-DETR nano model of a free account. Roboflow accepted the registration, the scopes, the download and the revoke
   calls. The access token lasted 24 hours, and Roboflow also gave a refresh token. The documentation describes the
   registration only for MCP clients, so Roboflow can change it.
-- The class list of the dataset version was empty in the real run. The model has four classes. On pictures of its
-  dataset, its most frequent slot agreed with item 10. No other platform model was tested.
 - The free plan includes the download of weights with the Python package of Roboflow [@roboflow-weights-download]. The
   plugin uses the same address of the API. The MCP server of Roboflow has a tool for the same download
   [@roboflow-mcp-tools]. It is the alternative when the API refuses the token of the plugin.

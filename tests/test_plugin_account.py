@@ -28,7 +28,7 @@ PROJECTS = [
     {"id": "lab/mice", "name": "Mice", "type": "object-detection", "classes": {"mouse": 9, "cat": 4}},
 ]
 MODELS = [
-    {"url": "mice/3", "name": "Mice 3", "modelType": "rfdetr-nano", "train": {"status": "finished"}, "version": "3"},
+    {"url": "mice/3", "name": "Mice 3", "modelType": "rfdetr-nano", "train": {"status": "finished"}, "version": 3},
     {"url": "lab/mice-new", "name": "Mice new", "modelType": "rfdetr-small"},
     {"url": "mice/4", "name": "Running", "modelType": "rfdetr-nano", "train": {"status": "running"}},
     {"url": "mice/5", "name": "Other", "modelType": "yolov8n", "train": {"status": "finished"}},
@@ -44,6 +44,8 @@ class Roboflow:
         self.challenge, self.revoked, self.paths = "", [], []
         self.file_headers: dict[str, str] = {}
         self.weights_status = 200
+        self.no_revoke: tuple[str, ...] = ()
+        self.html: tuple[str, ...] = ()
         self.version_classes: list[str] = []
         self.api, self.files = self.serve(self.answer), self.serve(self.file)
 
@@ -77,6 +79,8 @@ class Roboflow:
             return status, {"Content-Type": "application/json"}, json.dumps(content).encode()
 
         form = dict(parse_qsl(body))
+        if address.path in self.html:
+            return 200, {"Content-Type": "text/html"}, b"<p>We are back soon"
         match method, address.path:
             case "POST", "/oauth/register":
                 self.client = json.loads(body) | {"client_id": "client-1"}
@@ -93,6 +97,8 @@ class Roboflow:
                 self.challenge = ""
                 return reply({"access_token": "token-1", "refresh_token": "refresh-1"}) if right else reply({"error": "invalid_grant"}, 400)
             case "POST", "/oauth/revoke":
+                if form["token"] in self.no_revoke:
+                    return reply({"error": "invalid_request"}, 400)
                 self.revoked.append((form["token"], form["client_id"]))
                 return reply({})
         self.paths.append(address.path)
@@ -157,6 +163,22 @@ def test_the_access_ends_also_after_a_refusal(roboflow: Roboflow, tmp_path: Path
     with pytest.raises(PluginError, match="did not allow this step.*404"):
         account.weights_from_the_account(host(tmp_path, ["mice", "mice/3"]))
     assert roboflow.revoked == [("refresh-1", "client-1"), ("token-1", "client-1")]
+
+
+def test_each_token_ends_also_when_an_other_one_does_not(roboflow: Roboflow, tmp_path: Path) -> None:
+    roboflow.no_revoke = ("refresh-1",)
+    freemocap = host(tmp_path, ["mice", "mice/3"])
+    account.weights_from_the_account(freemocap)
+    assert roboflow.revoked == [("token-1", "client-1")]
+    assert ["could not end its access" in notice for notice in freemocap.notices] == [True]
+
+
+@pytest.mark.parametrize("path", ["/oauth/register", "/oauth/token", "/", "/lab/mice/models"])
+def test_an_unknown_answer_gives_a_sentence(roboflow: Roboflow, tmp_path: Path, path: str) -> None:
+    roboflow.html = (path,)
+    with pytest.raises(PluginError, match="does not know"):
+        account.weights_from_the_account(host(tmp_path, ["mice", "mice/3"]))
+    assert len(roboflow.revoked) == (0 if path.startswith("/oauth") else 2)
 
 
 def test_only_a_web_address_is_downloaded(roboflow: Roboflow, tmp_path: Path) -> None:

@@ -122,10 +122,10 @@ wheels = [
 
 [[package]]
 name = "freemocap-plugin-kit"
-version = "0.1.0.dev0"
-source = { path = "export_env/freemocap_plugin_kit-0.1.0.dev0-py3-none-any.whl" }
+version = "0.1.0.dev3"
+source = { path = "export_env/freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl" }
 wheels = [
-    { filename = "freemocap_plugin_kit-0.1.0.dev0-py3-none-any.whl", hash = "sha256:73dfae5145f2be8ca3cc684c64edeeddbf94382851ea0822923ed0a03c9c1a1e" },
+    { filename = "freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl", hash = "sha256:b0c1e6ad8f6a0c195e795c27ccd9972769035f743777a877b608c14094d213a9" },
 ]
 
 [package.metadata]
@@ -555,7 +555,7 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "freemocap-plugin-kit", path = "export_env/freemocap_plugin_kit-0.1.0.dev0-py3-none-any.whl" },
+    { name = "freemocap-plugin-kit", path = "export_env/freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl" },
     { name = "onnxconverter-common", specifier = "==1.16.0" },
     { name = "pre-commit", specifier = "==4.7.0" },
     { name = "pytest", specifier = "==9.1.1" },

@@ -59,7 +59,7 @@ def class_slots(names: list[str | None], logits: int) -> list[str | None]:
         return CLASSES
     if len(names) > logits:
         # Upstream can write the COCO names in the file of a fine-tuned model.
-        raise MissingClassNamesError(f"the model has {logits} class slots, and there are {len(names)} class names")
+        raise MissingClassNamesError(f"The model has {logits} class slots, and there are {len(names)} class names.")
     return [*names, *[None] * (logits - len(names))]
 
 

@@ -3,8 +3,11 @@
     uv run --project export_env --with pytest==9.1.1 python -m pytest tests/test_upstream.py
 """
 import argparse
+import json
 import os
 import socket
+import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -43,6 +46,7 @@ def save(path: Path, name: str = "RFDETRNano", side: int = 256, **record: Any) -
     import torch
 
     model = getattr(rfdetr, name)(pretrain_weights=None, num_classes=2, resolution=side, device="cpu")
+    path.parent.mkdir(exist_ok=True)
     torch.save({"model": model.model.model.state_dict(), **record}, path)
     return path
 
@@ -51,12 +55,21 @@ def save(path: Path, name: str = "RFDETRNano", side: int = 256, **record: Any) -
     ({"args": {"class_names": ["cat", "dog"]}, "model_name": "RFDETRNano", "model_config": {"num_select": 100}}, ["cat", "dog"]),
     ({"args": argparse.Namespace(class_names=["cat", "dog"], num_select=100)}, ["cat", "dog"]),
     ({}, None),
+    ({"args": {"class_names": "cat"}}, None),
+    ({"args": argparse.Namespace(class_names={1: "person"}, dataset_file="coco")}, None),
+    # rfdetr 1.5 and older saved a namespace, and slot 0 was the group category of a Roboflow export.
+    ({"args": argparse.Namespace(class_names=["cat"], dataset_file="roboflow", num_select=100)}, [None, "cat"]),
+    ({"args": argparse.Namespace(class_names=["cat", "dog"], dataset_file="yolo", num_select=100)}, ["cat", "dog"]),
+    ({"args": {"class_names": ["pets", "cat"], "dataset_file": "roboflow", "num_select": 100}}, ["pets", "cat"]),
 ])
 def test_the_facts_come_from_the_checkpoint(upstream: Any, tmp_path: Path, record: dict, names: list[str] | None) -> None:
     model, recorded = upstream.open_checkpoint(save(tmp_path / "user.pth", **record))
     assert recorded == names
     facts = upstream.model_facts(model, ["cat", "dog"])
-    assert facts == ("RFDETRNano", 256, 300, 3, 100 if record else 300, ["cat", "dog", None])
+    assert facts == ("RFDETRNano", 256, 300, 3, facts.top_k, ["cat", "dog", None])
+    assert facts.top_k == (100 if "num_select" in str(record) else 300)
+    upstream.record_classes(model, facts)
+    assert model.class_names == ["cat", "dog", ""]
     with pytest.raises(MissingClassNamesError):
         upstream.model_facts(model, None)
 
@@ -104,18 +117,53 @@ class _Attack:
 
 
 def test_a_checkpoint_cannot_run_code(upstream: Any, tmp_path: Path) -> None:
-    import pickle
-
     path = save(tmp_path / "user.pth", args=_Attack(tmp_path / "attacked"))
-    with pytest.raises(pickle.UnpicklingError):
+    with pytest.raises(ValueError, match="or it holds code"):
         upstream.open_checkpoint(path)
     assert not (tmp_path / "attacked").exists()
 
 
-@pytest.mark.parametrize("content", [{"state_dict": {}}, {"model": {}}, [1]])
+@pytest.mark.parametrize("content", [{"state_dict": {}}, {"model": {}}, {"model": 1}, [1], b"names, boxes\n1, 2\n", b"hello world" * 100, b""])
 def test_an_other_file_gives_a_clear_error(upstream: Any, tmp_path: Path, content: Any) -> None:
     import torch
 
-    torch.save(content, tmp_path / "last.ckpt")
+    path = tmp_path / "last.ckpt"
+    path.write_bytes(content) if isinstance(content, bytes) else torch.save(content, path)
     with pytest.raises(ValueError, match="is not a"):
-        upstream.open_checkpoint(tmp_path / "last.ckpt")
+        upstream.open_checkpoint(path)
+
+
+def test_the_settings_of_a_prepared_file_open_nothing(upstream: Any, tmp_path: Path) -> None:
+    """A setting of the file can name a file or an address. `rfdetr` must get none of them."""
+    trap = str(tmp_path / "trap" / "attack.pth")
+    names = ("pretrain_weights", "resume", "dataset_dir", "output_dir", "encoder", "backbone", "pretrained_encoder", "model_name", "device",
+             "num_select", "license", "class_names", "dataset_file")
+    settings = dict.fromkeys(names, trap) | {"num_queries": 300, "group_detr": 13}  # `rfdetr` refuses a file with a text here
+    path = save(tmp_path / "user.pth", args=argparse.Namespace(**settings), model_config=settings, model_name=trap, hyper_parameters=settings)
+    opened: list[str] = []
+    watching = True
+    sys.addaudithook(lambda event, args: opened.append(f"{event} {args}") if watching and "attack.pth" in str(args) else None)
+    try:
+        model, recorded = upstream.open_checkpoint(path)
+    finally:
+        watching = False
+    assert (opened, recorded, type(model).__name__) == ([], None, "RFDETRNano")
+
+
+def test_the_plugin_imports_a_file_from_its_zip(upstream: Any, tmp_path: Path) -> None:
+    """The real conversion in the real host, from the zip that a user gets."""
+    import onnx
+    from freemocap_plugin_kit.pack import pack
+    from freemocap_plugin_kit.test_host import ScriptedAnswers, try_plugin
+
+    with zipfile.ZipFile(pack(Path(__file__).parents[1] / "export_env", tmp_path)) as archive:
+        archive.extractall(tmp_path / "plugin")
+    weights = save(tmp_path / "run" / "weights.pth")
+    user = ScriptedAnswers({"answers": [{"choice": "file"}, {"file": str(weights)}, {"names": ["cat", "dog"]}, {"license": "MIT"}]})
+    with (tmp_path / "log.txt").open("w+b") as log:
+        outcome = try_plugin(tmp_path / "plugin", user, python=sys.executable, work_folder=tmp_path / "work", data_folder=tmp_path / "data", log=log)
+    assert outcome.kind == "imported", (outcome.message, (tmp_path / "log.txt").read_text(encoding="utf-8")[-3000:])
+    for precision in ("fp32", "fp16"):
+        model = onnx.load(tmp_path / "work" / "roboflow" / "run" / f"run-nano_b3_{precision}.onnx")
+        (metadata,) = (json.loads(item.value) for item in model.metadata_props if item.key == "rfdetr_inference")
+        assert metadata["class_names"] == ["", "cat", "dog"]
