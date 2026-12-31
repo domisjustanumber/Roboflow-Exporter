@@ -77,7 +77,7 @@ The files go in `exports/`. Do not edit a sidecar or a pipeline by hand.
 This repository also holds a converter plugin for FreeMoCap. It brings an RF-DETR object detector that you
 trained into FreeMoCap, from a weights file or from your Roboflow account. Before the import, it compares the
 converted model with the original on a picture, and shows what the model finds. The Plugins tab of FreeMoCap
-installs plugins. This plugin has no release yet. To build its zip, run
+installs plugins. The GitHub releases of this repository hold the zip of the plugin. To build the zip, run
 `uv run python -m freemocap_plugin_kit.pack export_env temp/plugin`.
 
 ## Known limits

@@ -36,7 +36,8 @@ class ChoosePicture(BaseModel):
 
     picture: FilePath | None = Field(
         default=None, title="Test picture",
-        description="Best is a picture that shows what your model finds. Without one, the plugin uses a photo of a person.",
+        description="Choose a picture like those that you trained the model with. Without one, the plugin uses a photo of a person, "
+        "and a model that did not learn from such photos can give wrong labels on it.",
     )
 
     @field_validator("picture")

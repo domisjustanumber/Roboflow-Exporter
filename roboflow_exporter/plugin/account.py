@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import html
 import queue
 import secrets
 import threading
@@ -24,6 +23,22 @@ APP, API = "https://app.roboflow.com", "https://api.roboflow.com"
 SCOPE = "workspace:read project:read version:read model:infer"
 MODEL_TYPES = ("rfdetr-nano", "rfdetr-small", "rfdetr-medium", "rfdetr-large")
 SIGN_IN_SECONDS = 600
+# The colours are those of the theme "skull" of FreeMoCap. The page loads nothing, so it has no logo and no font file.
+PAGE = """<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>FreeMoCap</title>
+<style>
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0f1919; color: #e1e5e5;
+  font: 16px/1.5 "Inter Variable", Inter, system-ui, sans-serif; }
+main { margin: 16px; padding: 24px 32px; background: #1a2424; border: 1px solid #ffffff1f; border-radius: 8px; }
+h1 { margin: 0 0 8px; font-size: 20px; font-weight: 600; color: #4cafb4; }
+p { margin: 0; }
+</style>
+<main><h1>FreeMoCap</h1><p>%s</p></main>
+</html>
+"""
 
 
 def request(method: str, url: str, refusal: str, **more: Any) -> requests.Response:
@@ -51,7 +66,7 @@ def wait_for_the_browser(host: Any, state: str, open_page: Any) -> dict[str, str
             self.send_response(200 if ours else 404)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
-            self.wfile.write(f"<!doctype html><title>FreeMoCap</title><p>{html.escape(text)}</p>".encode())
+            self.wfile.write((PAGE % text).encode())
             if ours:
                 answers.put(answer)
 

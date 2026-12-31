@@ -189,10 +189,12 @@ def test_only_a_web_address_is_downloaded(roboflow: Roboflow, tmp_path: Path) ->
 def test_a_refused_access_ends_with_a_sentence(roboflow: Roboflow, tmp_path: Path) -> None:
     def refuse(address: str) -> None:
         query = dict(parse_qsl(urlsplit(address).query))
-        requests.get(query["redirect_uri"], params={"error": "access_denied", "state": query["state"]}, timeout=5)
+        pages.append(requests.get(query["redirect_uri"], params={"error": "access_denied", "state": query["state"]}, timeout=5).text)
 
+    pages: list[str] = []
     with pytest.raises(PluginError, match="did not allow the access"):
         account.weights_from_the_account(host(tmp_path, [], refuse))
+    assert "<p>You can close this page and go back to FreeMoCap.</p>" in pages[0]
 
 
 def test_a_forged_callback_does_not_count(roboflow: Roboflow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
