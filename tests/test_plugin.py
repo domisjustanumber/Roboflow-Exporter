@@ -6,15 +6,18 @@ import zipfile
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pytest
 import yaml
 from freemocap_plugin_kit.description import read_description
 from freemocap_plugin_kit.pack import pack
 from freemocap_plugin_kit.running import run_plugin
 from freemocap_plugin_kit.test_host import ScriptedAnswers
+from PIL import Image
 
 from roboflow_exporter.artifacts import sha256
 from roboflow_exporter.families import ModelFacts
+from roboflow_exporter.plugin.compare import LIMITS, difference, result
 from roboflow_exporter.plugin.describe import PLUGIN, sidecar
 
 ROOT = Path(__file__).parents[1]
@@ -54,6 +57,8 @@ def run(tmp_path: Path) -> Any:
         weights = tmp_path / "run" / "weights.pt"
         weights.parent.mkdir()
         weights.touch()
+        Image.new("RGB", (64, 48)).save(tmp_path / "picture.png")
+        answers = [*answers[:-1], {"picture": str(tmp_path / "picture.png")}, *answers[-1:]]  # the name comes last
         first = [{"choice": source}, *([{"file": str(weights)}] if source == "file" else [])]
         pipelines = [{"key": "body@lib", "name": "Body", "description": "", "pipeline": PIPELINE}] if pipeline else []
         user = Answers({"answers": [*first, *answers], "models": MODELS, "pipelines": pipelines, "taken_names": taken})
@@ -128,6 +133,57 @@ def test_a_wrong_file_ends_with_a_sentence_for_the_user(run: Any, error: tuple[s
     outcome, _ = run([], error=error)
     assert outcome.kind == "failed"
     assert text in outcome.message
+
+
+def test_a_bad_fp16_file_is_left_out(run: Any) -> None:
+    outcome, user = run([ONLY_THE_MODEL, name("Mice")], recorded=["mouse", "cat"], bad=["fp16"])
+    assert outcome.kind == "imported"
+    (artifacts,) = [size["onnx"]["precision_artifacts"] for size in yaml.safe_load(user.files["models"][0].read_text(encoding="utf-8"))["sizes"].values()]
+    assert list(artifacts) == ["fp32"]
+    assert [path.name for path in user.files["models"][0].parent.glob("*.onnx")] == [artifacts["fp32"]["filename"]]
+    assert ["left out" in text for text in user.of("notice")] == [True, False]
+    assert "fp16" not in user.of("notice")[1]
+
+
+def test_a_bad_fp32_file_stops_the_import(run: Any) -> None:
+    outcome, _ = run([ONLY_THE_MODEL, name("Mice")], recorded=["mouse", "cat"], bad=["fp32"])
+    assert (outcome.kind, "does not find the same things" in outcome.message) == ("failed", True)
+
+
+@pytest.mark.parametrize(("score", "nothing"), [(0.9, False), (0.3, True)])
+def test_the_user_sees_what_the_converted_model_finds(run: Any, score: float, nothing: bool) -> None:
+    _, user = run([ONLY_THE_MODEL, name("Mice")], recorded=["mouse", "cat"], score=score)
+    assert user.of("picture") == [("found.png", "What the converted model finds")]
+    assert any("found nothing in the test picture" in text for text in user.of("notice")) == nothing
+
+
+def test_the_comparison_finds_each_kind_of_damage() -> None:
+    random = np.random.default_rng(0)
+    dets, labels = random.uniform(0.2, 0.8, (300, 4)), random.uniform(-9, -4, (300, 3))
+    labels[:4, 1] = 2
+    good = result(dets, labels)
+    order = random.permutation(300)
+
+    def passes(boxes: np.ndarray, logits: np.ndarray, one: tuple = good) -> bool:
+        return difference([one], [result(boxes, logits)], 384).within(LIMITS["fp16"])
+
+    def changed(array: np.ndarray, row: int, value: float) -> np.ndarray:
+        copy = array.copy()
+        copy[row] = value
+        return copy
+
+    assert passes(dets[order], labels[order])
+    assert not passes(dets, changed(labels, 2, -9))  # a lost detection
+    assert not passes(dets, changed(labels, 200, 2))  # a detection that upstream does not have
+    assert not passes(changed(dets, 2, np.nan), labels)
+    assert not passes(dets, changed(labels, 2, np.nan))
+    assert not passes(dets * 0, labels * 0)
+    assert not passes(dets + 0.1, labels)
+    # With no detection there is nothing to compare, but a damaged output still fails.
+    nothing = result(dets, labels - 9)
+    assert difference([nothing], [nothing], 384) is None
+    assert not passes(dets * np.nan, labels - 9, nothing)
+    assert not passes(dets * 0, labels * 0, nothing)
 
 
 def test_the_sidecar_refuses_a_file_of_an_other_model(run: Any) -> None:

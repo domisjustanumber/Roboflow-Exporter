@@ -159,10 +159,14 @@ def test_the_plugin_imports_a_file_from_its_zip(upstream: Any, tmp_path: Path) -
     with zipfile.ZipFile(pack(Path(__file__).parents[1] / "export_env", tmp_path)) as archive:
         archive.extractall(tmp_path / "plugin")
     weights = save(tmp_path / "run" / "weights.pth")
-    user = ScriptedAnswers({"answers": [{"choice": "file"}, {"file": str(weights)}, {"names": ["cat", "dog"]}, {"license": "MIT"}]})
+    user = ScriptedAnswers({"answers": [{"choice": "file"}, {"file": str(weights)}, {"names": ["cat", "dog"]}, {}, {"license": "MIT"}]})
     with (tmp_path / "log.txt").open("w+b") as log:
         outcome = try_plugin(tmp_path / "plugin", user, python=sys.executable, work_folder=tmp_path / "work", data_folder=tmp_path / "data", log=log)
     assert outcome.kind == "imported", (outcome.message, (tmp_path / "log.txt").read_text(encoding="utf-8")[-3000:])
+    shown = [what for kind, what in user.shown if kind in ("advice", "notice")]
+    no_place, not_compared = shown  # random weights find nothing
+    assert "no pipeline" in no_place
+    assert "could not compare" in not_compared
     for precision in ("fp32", "fp16"):
         model = onnx.load(tmp_path / "work" / "roboflow" / "run" / f"run-nano_b3_{precision}.onnx")
         (metadata,) = (json.loads(item.value) for item in model.metadata_props if item.key == "rfdetr_inference")

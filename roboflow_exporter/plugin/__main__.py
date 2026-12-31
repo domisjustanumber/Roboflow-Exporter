@@ -14,7 +14,8 @@ from freemocap_plugin_kit.converter import (
     model_id,
     write_files,
 )
-from pydantic import BaseModel, Field, FilePath
+from PIL import Image
+from pydantic import BaseModel, Field, FilePath, field_validator
 
 from roboflow_exporter.families import ModelFacts
 from roboflow_exporter.plugin.account import weights_from_the_account
@@ -28,6 +29,25 @@ class ChooseFile(BaseModel):
         title="Weights file",
         description="From a training run: checkpoint_best_total.pth in its output folder. From a download with the Python package of Roboflow: weights.pt.",
     )
+
+
+class ChoosePicture(BaseModel):
+    """The plugin compares the converted model with the original on a picture, and shows what it finds."""
+
+    picture: FilePath | None = Field(
+        default=None, title="Test picture",
+        description="Best is a picture that shows what your model finds. Without one, the plugin uses a photo of a person.",
+    )
+
+    @field_validator("picture")
+    @classmethod
+    def opens(cls, picture: Path | None) -> Path | None:
+        if picture:
+            try:
+                Image.open(picture).load()
+            except OSError as error:
+                raise ValueError("This file is not a picture. Choose a JPEG or PNG file.") from error
+        return picture
 
 
 def screen(title: str, fields: dict[str, Any], description: str = "") -> dict[str, Any]:
@@ -78,6 +98,7 @@ def main() -> None:
         host.progress(None, "Reading the model")
         from roboflow_exporter.export.chain import convert  # slow imports, after the first screen
         from roboflow_exporter.families.rfdetr import upstream
+        from roboflow_exporter.plugin import compare
 
         try:
             model, names = upstream.open_checkpoint(path)
@@ -89,6 +110,7 @@ def main() -> None:
         upstream.record_classes(model, facts)
 
         place = ask_detector_place(host, facts.classes)
+        picture = host.ask(ChoosePicture).picture
         answer = host.ask_name(screen("Name the model", {
             "license": {"title": "License of your model", "oneOf": [{"const": key, "title": text} for key, text in LICENSES.items()]},
             "name": {"title": "Name", "type": "string", "minLength": 1, "maxLength": 40, "default": suggested[:40]},
@@ -96,9 +118,15 @@ def main() -> None:
         name = answer["name"]
 
         host.progress(None, "Converting the model. This takes a few minutes.")
+        images = compare.views(picture)
+        wanted = [upstream.predict(model, image) for image in images]
         model_name, size = model_id(name), size_name(facts)
         files = convert(upstream, model, model_folder(host.work_folder, PLUGIN, model_name), model_name, size)
-        host.progress(0.95, "Writing the sidecar")
+        host.progress(0.9, "Comparing the converted model with the original")
+        results = compare.remove_bad_files(host, files, wanted, facts.side)
+        drawing = host.work_folder / "found.png"
+        compare.draw(images[0], results[0], facts.classes, drawing)
+        host.show_picture(drawing, "What the converted model finds")
         host.done(**write_files(
             host.work_folder,
             [sidecar(facts, files, model_name, name, answer["license"])],

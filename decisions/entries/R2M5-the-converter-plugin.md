@@ -1,6 +1,6 @@
 # R2M5 — The converter plugin: its environment, its zip and its sources
 
-**Status:** absorbed into [AGENTS.md](../../AGENTS.md#4-project-rules), 2026-12-30 (accepted on 2026-12-30: the user accepted the plugin spec, and item 5 is the present rule of this repository).
+**Status:** absorbed into [AGENTS.md](../../AGENTS.md#4-project-rules), 2026-12-30 (accepted on 2026-12-30: the user accepted the plugin spec).
 
 ## Decision
 
@@ -14,7 +14,8 @@ The plugin follows the plugin spec of freemocap: `specs/plugins/` on the branch 
    publishing layer out of it.
 4. **Helper.** `freemocap-plugin-kit` is a wheel file in `export_env/`. The plugin takes no package from git. It uses the
    helper for each thing that the helper has, for example names, licences, the place in a pipeline and the zip.
-5. **No ONNX Runtime.** The plugin has no `onnxruntime`. The comparison with upstream runs outside of it.
+5. **ONNX Runtime.** The plugin has its own `onnxruntime`, only to compare each converted file with upstream
+   ([ADR-R71A](R71A-comparison-before-an-import.md)).
 6. **Sources.** The user gives a weights file of the computer, or picks a model of a Roboflow account. The account
    uses "Sign in with Roboflow", by the decision of the user. The plugin never asks for an API key.
 7. **Pipeline.** RF-DETR gives boxes and no points. The plugin offers each installed pipeline that has one box

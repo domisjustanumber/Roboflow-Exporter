@@ -13,6 +13,9 @@ dependencies = [
     "onnx==1.22.0",
     "onnxscript==0.7.2",
     "onnxconverter-common==1.16.0",
+    # Only for the comparison before an import (ADR-R71A). No other ONNX Runtime is in this environment.
+    "onnxruntime==1.30.0",
+    "matplotlib==3.11.2",  # it has the picture for the comparison
     "numpy==2.5.5",
     "pillow==12.3.0",
     "pydantic==2.14.4",

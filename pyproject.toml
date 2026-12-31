@@ -20,6 +20,7 @@ dev = [
     "onnxconverter-common==1.16.0",
     "freemocap-plugin-kit",
     "requests==2.34.2",
+    "pillow==12.3.0",
 ]
 
 [tool.uv.sources]

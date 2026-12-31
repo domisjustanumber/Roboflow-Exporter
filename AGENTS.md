@@ -95,7 +95,9 @@ A blocked request fails the test.
 - The exporter environment runs Python 3.13.18. An export environment with an older Python is
   only a container that the decision log records. Pin each dependency with `==`.
 - Do not add `onnxruntime`, `onnxruntime-windowsml`, `onnxruntime-gpu` or `onnxruntime-directml`.
-  skellytracker brings ONNX Runtime.
+  skellytracker brings ONNX Runtime, and two copies in one environment overwrite each other. The one exception is
+  the CPU package `onnxruntime` in `export_env/`, which has no skellytracker. Use it there only for the comparison of the
+  plugin.
 - skellytracker is the ONNX host. Until its 2.0.0 pre-release, take it from GitHub at a
   full commit SHA. Then pin the pre-release. Do not write host code for a spec section.
 - Read `skellyspecs` and skellytracker on GitHub. Change them only with a PR, as
@@ -118,7 +120,10 @@ A blocked request fails the test.
   ([ADR-R2M5](decisions/entries/R2M5-the-converter-plugin.md)). Follow `specs/plugins/` of freemocap. Send a fault of that
   spec to its owner.
 - `export_env/` is the project of the plugin, and the environment of each export. Each package of it comes from an
-  index or from a wheel file in that folder, never from git. The plugin has no `onnxruntime`.
+  index or from a wheel file in that folder, never from git.
+- The plugin compares each converted file with upstream before the import. A bad fp32 file stops the import. A bad fp16
+  file is left out. Change a limit of `roboflow_exporter/plugin/compare.py` only after a new measurement
+  ([ADR-R71A](decisions/entries/R71A-comparison-before-an-import.md)).
 - The plugin gets a model of a Roboflow account only with "Sign in with Roboflow", as a public client with PKCE. Put no
   client secret in this repository. Keep no token, write no token to the log, and send the token only to Roboflow.
 - `uv run python -m freemocap_plugin_kit.pack export_env temp/plugin` makes the zip of the plugin. It takes
