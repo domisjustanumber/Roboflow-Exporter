@@ -5,7 +5,7 @@ import pickle
 from pathlib import Path
 from typing import Any
 
-from freemocap_plugin import PluginError, connect
+from freemocap_plugin_kit import PluginError, connect
 from pydantic import BaseModel, Field, FilePath
 
 from roboflow_exporter.families import MissingClassNamesError, ModelFacts

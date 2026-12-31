@@ -18,7 +18,7 @@ from typing import Any
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit
 
 import requests
-from freemocap_plugin import PluginError
+from freemocap_plugin_kit import PluginError
 
 APP, API = "https://app.roboflow.com", "https://api.roboflow.com"
 SCOPE = "workspace:read project:read version:read model:infer"

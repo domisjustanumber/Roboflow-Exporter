@@ -11,7 +11,7 @@ The plugin follows the plugin spec of freemocap: `specs/plugins/` on the branch 
 2. **Environment.** `export_env/` is the project of the plugin. The export of the published models uses the same
    environment. On Linux, torch comes from the CPU index of PyTorch.
 3. **Zip.** `tools/build_plugin.py` makes the zip. The publishing layer is not in it.
-4. **Helper.** `freemocap-plugin` is a wheel file in `export_env/`. The plugin takes no package from git.
+4. **Helper.** `freemocap-plugin-kit` is a wheel file in `export_env/`. The plugin takes no package from git.
 5. **No ONNX Runtime.** The plugin has no `onnxruntime`. The comparison with upstream runs outside of it.
 6. **Sources.** The user gives a weights file of the computer, or picks a model of a Roboflow account. The account
    uses "Sign in with Roboflow", by the decision of the user. The plugin never asks for an API key.

@@ -17,7 +17,7 @@ from urllib.parse import parse_qs, parse_qsl, urlencode, urlsplit
 
 import pytest
 import requests
-from freemocap_plugin import PluginError
+from freemocap_plugin_kit import PluginError
 
 from roboflow_exporter.plugin import account
 

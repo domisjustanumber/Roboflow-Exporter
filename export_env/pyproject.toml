@@ -16,7 +16,7 @@ dependencies = [
     "pillow==12.3.0",
     "pydantic==2.14.4",
     "pyyaml==6.0.5",
-    "freemocap-plugin",
+    "freemocap-plugin-kit",
     "requests==2.34.2",
 ]
 
@@ -35,8 +35,8 @@ writes = { sidecar = "2.0.0-alpha.2", pipeline = "2.0.0-alpha.3" }
 package = false
 
 [tool.uv.sources]
-# Built from packages/freemocap-plugin of freemocap. Not git: the computer of a user can have no git.
-freemocap-plugin = { path = "freemocap_plugin-0.1.0.dev0-py3-none-any.whl" }
+# Built from packages/freemocap-plugin-kit of freemocap. Not git: the computer of a user can have no git.
+freemocap-plugin-kit = { path = "freemocap_plugin_kit-0.1.0.dev0-py3-none-any.whl" }
 # On Linux, PyPI gives a torch with 2 GB of CUDA libraries. The export needs only the CPU.
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]

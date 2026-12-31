@@ -8,7 +8,7 @@ from typing import Any
 import onnx
 import pytest
 import yaml
-from freemocap_plugin import PluginError
+from freemocap_plugin_kit import PluginError
 from onnx import TensorProto, helper
 
 from roboflow_exporter.artifacts import sha256
