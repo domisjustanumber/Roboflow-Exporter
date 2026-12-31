@@ -1,7 +1,7 @@
 # The environment of the converter plugin. The export of the published models uses it too.
 [project]
 name = "roboflow-exporter-export-env"
-version = "0.1.0"
+version = "0.1.1"
 description = "The converter plugin for RF-DETR: the upstream library rfdetr and torch"
 requires-python = "==3.13.18"
 license = "AGPL-3.0-or-later"
