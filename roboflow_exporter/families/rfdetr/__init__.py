@@ -1,7 +1,9 @@
 """The plain values of the family `rfdetr`. This module does not import the upstream library."""
 from __future__ import annotations
 
-from roboflow_exporter.families import Size
+from typing import Any
+
+from roboflow_exporter.families import MissingClassNamesError, ModelFacts, Size
 
 MODEL_ID = "rfdetr"
 FOLDER = "detectors/object_detectors/rfdetr"
@@ -44,7 +46,50 @@ CLASSES: list[str | None] = [
     "toothbrush",
 ]
 CLASS_FILE = "detectors/shared/classes/coco91.yaml"
+
+
+def class_slots(names: list[str | None], logits: int) -> list[str | None]:
+    """Return the class of each logit slot, from the names in the order of the model.
+
+    The head has one slot more than the classes. A fine-tuned model has no class in the last slot. A model
+    with the COCO names and the COCO head uses the COCO category ids. This is the rule of upstream:
+    https://github.com/roboflow/rf-detr/blob/0a3c21b362e0655b3b89d5bce66e74a264a317f5/src/rfdetr/utilities/class_names.py
+    """
+    if logits == LOGITS and names == [name for name in CLASSES if name]:
+        return CLASSES
+    if len(names) > logits:
+        # Upstream can write the COCO names in the file of a fine-tuned model.
+        raise MissingClassNamesError(f"the model has {logits} class slots, and there are {len(names)} class names")
+    return [*names, *[None] * (logits - len(names))]
+
+
+def published_facts(size: str) -> ModelFacts:
+    return ModelFacts(SIZES[size].upstream_class, SIZES[size].side, QUERIES, LOGITS, QUERIES, CLASSES)
+
+
 _FLOAT32 = {"fp32": "float32", "fp16": "float32"}
+
+
+def graph_facts(queries: int, logits: int, top_k: int) -> dict[str, Any]:
+    """Return the sidecar blocks that follow from the library, for the head of one model."""
+    return {
+        "input": {
+            "name": "input", "dtype": _FLOAT32, "color_format": "rgb", "normalization": "imagenet",
+            # predict() scales to float32 and then resizes, with antialias=False.
+            "resize": {"method": "stretch", "interpolation": "linear", "compute_dtype": "float32"},
+        },
+        "batching": {"batch": 3, "batch_conversion": {"profile_id": "static-batch-v1"}},
+        "outputs": [
+            {"name": "dets", "dtype": _FLOAT32, "shape": [-1, queries, 4], "semantic": "boxes"},
+            {"name": "labels", "dtype": _FLOAT32, "shape": [-1, queries, logits], "semantic": "class_logits", "class_axis": -1},
+        ],
+        "decode": {
+            "selection": "top_k", "boxes_output": "dets", "class_logits_output": "labels", "score_activation": "sigmoid",
+            "top_k": top_k, "box_format": "cxcywh", "box_space": "normalized_01", "min_score": 0.5, "clamp_boxes": True,
+        },
+    }
+
+
 SIDECAR = {
     "display_name": "RF-DETR",
     "role": ["object_detector"],
@@ -69,18 +114,5 @@ SIDECAR = {
             },
         ],
     },
-    "input": {
-        "name": "input", "dtype": _FLOAT32, "color_format": "rgb", "normalization": "imagenet",
-        # predict() scales to float32 and then resizes, with antialias=False.
-        "resize": {"method": "stretch", "interpolation": "linear", "compute_dtype": "float32"},
-    },
-    "batching": {"batch": 3, "batch_conversion": {"profile_id": "static-batch-v1"}},
-    "outputs": [
-        {"name": "dets", "dtype": _FLOAT32, "shape": [-1, QUERIES, 4], "semantic": "boxes"},
-        {"name": "labels", "dtype": _FLOAT32, "shape": [-1, QUERIES, LOGITS], "semantic": "class_logits", "class_axis": -1},
-    ],
-    "decode": {
-        "selection": "top_k", "boxes_output": "dets", "class_logits_output": "labels", "score_activation": "sigmoid",
-        "top_k": QUERIES, "box_format": "cxcywh", "box_space": "normalized_01", "min_score": 0.5, "clamp_boxes": True,
-    },
+    **graph_facts(QUERIES, LOGITS, top_k=QUERIES),
 }

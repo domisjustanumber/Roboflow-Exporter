@@ -59,7 +59,7 @@ You must give the version `==0.2.2-alpha.1`. skellytracker does not load an expe
 2. Export the ONNX files. This command uses a second environment, which has `rfdetr` and torch:
 
    ```
-   uv run --project export_env python -m roboflow_exporter.export.chain rfdetr
+   uv run --project export_env python -m roboflow_exporter.export.published rfdetr
    ```
 
    To export only some sizes, add for example `--sizes nano,small`.
@@ -71,6 +71,12 @@ You must give the version `==0.2.2-alpha.1`. skellytracker does not load an expe
    ```
 
 The files go in `exports/`. Do not edit a sidecar or a pipeline by hand.
+
+## The FreeMoCap plugin
+
+This repository also holds a converter plugin for FreeMoCap. It brings an RF-DETR object detector that you
+trained into FreeMoCap, from a weights file or from your Roboflow account. The Plugins tab of FreeMoCap
+installs plugins. This plugin has no release yet. To build its zip, run `uv run python tools/build_plugin.py`.
 
 ## Known limits
 

@@ -1,20 +1,11 @@
-"""The export chain: the raw export, the fp16 file, the hashes and the lineage record of each file.
+"""The convert step: the model of one checkpoint becomes its fp32 and fp16 files.
 
-Run it in the export environment, from the root of the repository:
-
-    uv run --project export_env python -m roboflow_exporter.export.chain rfdetr --sizes nano,small
-
-It exports each file two times and stops when the two files differ. The export root gets the files of a size
-only after this check.
+Only the export environment can run it. `published.py` runs it for the published sizes.
 """
 from __future__ import annotations
 
-import argparse
-import importlib
-import json
 import tempfile
 from collections import Counter
-from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
@@ -26,12 +17,11 @@ from onnxconverter_common.float16 import (
     convert_float_to_float16,
 )
 
-from roboflow_exporter.artifacts import PRECISIONS, lineage_name, onnx_name, sha256
+from roboflow_exporter.artifacts import onnx_name
 
 FLOAT = onnx.TensorProto.FLOAT
 FLOAT32_OPS = ("GridSample",)
 """The CUDA EP has no float16 kernel of these operators. In float16, the node runs on the CPU (ADR-957B)."""
-BATCHES = (1, 2, 3, 6)
 OPSET = 20
 """The newest opset that the TorchScript exporter of torch 2.14 supports. `rfdetr` uses that exporter."""
 
@@ -117,71 +107,27 @@ def convert_fp16(source: onnx.ModelProto) -> onnx.ModelProto:
     return model
 
 
-def export_files(values: Any, upstream: Any, model: Any, size: str, folder: Path) -> None:
-    """Write the file of each batch and precision of one size in a new folder."""
-    raw = {batch: upstream.raw_export(model, batch, OPSET, folder / f"raw-b{batch}") for batch in BATCHES}
-    for batch in BATCHES:
-        graph = onnx.load(raw[batch])
-        free_the_batch(graph, onnx.load(raw[2 if batch != 2 else 3]))
-        onnx.checker.check_model(graph, full_check=True)
-        onnx.save(graph, folder / onnx_name(values.MODEL_ID, size, batch, "fp32"))
-        onnx.save(convert_fp16(graph), folder / onnx_name(values.MODEL_ID, size, batch, "fp16"))
+def convert(
+    upstream: Any, model: Any, folder: Path, model_id: str, size: str, batches: tuple[int, ...] = (3,),
+) -> dict[tuple[int, str], Path]:
+    """Convert the model of `upstream.open_checkpoint`. Return the file of each batch and precision in `folder`.
 
-
-def lineage_record(values: Any, size: str, batch: int, precision: str, path: Path) -> dict[str, Any]:
-    graph, facts = onnx.load(path, load_external_data=False), values.SIZES[size]
-    return {
-        "file": path.name, "family": values.MODEL_ID, "size": size, "precision": precision, "batch": batch,
-        "upstream": values.UPSTREAM,
-        "checkpoint": {"url": facts.url, "sha256": facts.sha256},
-        "export": {"tool": f"torch {version('torch')}", "opset": graph.opset_import[0].version, "ir_version": graph.ir_version},
-        "graph_changes": values.GRAPH_CHANGES,
-        "fp16": {
-            "tool": f"onnxconverter-common {version('onnxconverter-common')}",
-            "settings": {"keep_io_types": True, "op_block_list": f"default and {', '.join(FLOAT32_OPS)}"},
-            "steps": "drop_noop_casts, casts to float16, value_info removed",
-        } if precision == "fp16" else None,
-        "sha256": sha256(path), "bytes": path.stat().st_size, "published": None,
-    }
-
-
-def export_size(values: Any, upstream: Any, size: str, weights: Path, root: Path) -> None:
-    """Export one size two times. When the two runs agree, put its files and its lineage file in the export root."""
-    folder = root / values.FOLDER
-    folder.mkdir(parents=True, exist_ok=True)
-    model = upstream.load(size, weights)
-    # In the export root, so that each move is a rename on one disk.
-    with tempfile.TemporaryDirectory(dir=root) as temporary:
-        first, second = Path(temporary) / "first", Path(temporary) / "second"
-        for run in (first, second):
-            run.mkdir()
-            export_files(values, upstream, model, size, run)
-        records = []
-        for batch in BATCHES:
-            for precision in PRECISIONS:
-                record = lineage_record(values, size, batch, precision, first / onnx_name(values.MODEL_ID, size, batch, precision))
-                if record["sha256"] != sha256(second / record["file"]):
-                    raise RuntimeError(f"two exports of {record['file']} differ")
-                records.append(record)
-        for record in records:
-            (first / record["file"]).replace(folder / record["file"])
-            print(record["file"], record["sha256"][:12], record["bytes"], flush=True)
-    # One lineage file for each size, so that two sizes can export at the same time.
-    (folder / lineage_name(values.MODEL_ID, size)).write_text(json.dumps(records, indent=1) + "\n", encoding="utf-8", newline="\n")
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("family")
-    parser.add_argument("--sizes", help="comma list; default: each size of the family")
-    parser.add_argument("--weights", type=Path, default=Path("model_cache"))
-    parser.add_argument("--root", type=Path, default=Path("exports"))
-    args = parser.parse_args()
-    values = importlib.import_module(f"roboflow_exporter.families.{args.family}")
-    upstream = importlib.import_module(f"roboflow_exporter.families.{args.family}.upstream")
-    for size in args.sizes.split(",") if args.sizes else values.SIZES:
-        export_size(values, upstream, size, args.weights, args.root)
-
-
-if __name__ == "__main__":
-    main()
+    A published model and the model of a user both use this step. skellytracker converts the batch 3 file to
+    each other batch.
+    """
+    files = {}
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        # `free_the_batch` compares each batch with an other one.
+        others = {batch: 2 if batch != 2 else 3 for batch in batches}
+        raw = {
+            batch: upstream.raw_export(model, batch, OPSET, Path(temporary) / f"raw-b{batch}")
+            for batch in sorted({*others, *others.values()})
+        }
+        for batch, other in others.items():
+            graph = onnx.load(raw[batch])
+            free_the_batch(graph, onnx.load(raw[other]))
+            onnx.checker.check_model(graph, full_check=True)
+            for precision, result in (("fp32", graph), ("fp16", convert_fp16(graph))):
+                files[batch, precision] = folder / onnx_name(model_id, size, batch, precision)
+                onnx.save(result, files[batch, precision])
+    return files

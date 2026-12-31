@@ -121,6 +121,18 @@ wheels = [
 ]
 
 [[package]]
+name = "freemocap-plugin"
+version = "0.1.0.dev0"
+source = { path = "export_env/freemocap_plugin-0.1.0.dev0-py3-none-any.whl" }
+wheels = [
+    { filename = "freemocap_plugin-0.1.0.dev0-py3-none-any.whl", hash = "sha256:c906ab2e9df055ea2c144335f0b2c245a5c95bad1dfa50904b2d72ddd7fbd105" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", marker = "extra == 'host'", specifier = ">=6" }]
+provides-extras = ["host"]
+
+[[package]]
 name = "identify"
 version = "2.6.20"
 source = { registry = "https://pypi.org/simple" }
@@ -526,9 +538,11 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "freemocap-plugin" },
     { name = "onnxconverter-common" },
     { name = "pre-commit" },
     { name = "pytest" },
+    { name = "requests" },
 ]
 
 [package.metadata]
@@ -541,9 +555,11 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "freemocap-plugin", path = "export_env/freemocap_plugin-0.1.0.dev0-py3-none-any.whl" },
     { name = "onnxconverter-common", specifier = "==1.16.0" },
     { name = "pre-commit", specifier = "==4.7.0" },
     { name = "pytest", specifier = "==9.1.1" },
+    { name = "requests", specifier = "==2.34.2" },
 ]
 
 [[package]]

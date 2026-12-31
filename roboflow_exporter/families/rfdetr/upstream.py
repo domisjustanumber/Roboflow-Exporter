@@ -1,6 +1,9 @@
 """The calls of the upstream library `rfdetr`. Only the export environment imports this module."""
 from __future__ import annotations
 
+import argparse
+import math
+import types
 from pathlib import Path
 from typing import Any
 
@@ -9,8 +12,12 @@ import rfdetr
 import torch
 from rfdetr.models import transformer
 
-from roboflow_exporter.artifacts import sha256
-from roboflow_exporter.families.rfdetr import SIDECAR, SIZES
+from roboflow_exporter.artifacts import published_checkpoint
+from roboflow_exporter.families import MissingClassNamesError, ModelFacts
+from roboflow_exporter.families.rfdetr import SIDECAR, SIZES, class_slots
+
+PATCH = 16
+"""The patch side in pixels of the sizes nano, small, medium and large."""
 
 _upstream_proposals = transformer.gen_encoder_output_proposals
 
@@ -28,25 +35,59 @@ def _proposals_of_one_image(memory: Any, memory_padding_mask: Any = None, spatia
     return memory.masked_fill(~valid.bool(), 0.0), proposals.expand(memory.shape[0], -1, -1)
 
 
-def load(size: str, weights: Path) -> Any:
-    """Return the upstream model of `size`. Each weight of the checkpoint must be in the model, unchanged."""
-    facts = SIZES[size]
-    path = weights / facts.checkpoint
-    if sha256(path) != facts.sha256:
-        raise ValueError(f"{path.name} does not have the recorded SHA-256")
-    model = getattr(rfdetr, facts.upstream_class)(pretrain_weights=str(path), device="cpu")
-    if model.model_config.resolution != facts.side:
-        raise ValueError(f"{size}: the upstream resolution is {model.model_config.resolution}, not {facts.side}")
-    # weights_only is False because the file holds the training arguments. The hash check comes first.
-    checkpoint = torch.load(path, map_location="cpu", weights_only=False)["model"]
+def _upstream_class(weights: dict[str, Any], recorded: str | None) -> tuple[str, int]:
+    """Return the upstream class and the input side of the weights. Medium and large differ only in the side."""
+    try:
+        patch = weights["backbone.0.encoder.encoder.embeddings.patch_embeddings.projection.weight"].shape[-1]
+        cells = math.isqrt(weights["backbone.0.encoder.encoder.embeddings.position_embeddings"].shape[1] - 1)
+    except KeyError as error:
+        raise ValueError("the checkpoint is not an RF-DETR model") from error
+    side = int(patch * cells)
+    layers = len({key.split(".")[3] for key in weights if key.startswith("transformer.decoder.layers.")})
+    names = {2: ["RFDETRNano"], 3: ["RFDETRSmall"], 4: ["RFDETRMedium", "RFDETRLarge"]}.get(layers, [])
+    # A segmentation head and a keypoint head have their own weights. The older sizes have a different patch.
+    if patch != PATCH or not names or any(key.startswith(("segmentation_head.", "keypoint")) for key in weights):
+        raise ValueError("the checkpoint is not an RF-DETR detection model of the size nano, small, medium or large")
+    return recorded if recorded in names else names[-1 if side >= SIZES["large"].side else 0], side
+
+
+def open_checkpoint(path: Path) -> tuple[Any, list[str] | None]:
+    """Return the upstream model of a checkpoint and the class names that the checkpoint records.
+
+    The file can come from a user, so it opens only as data: a pickle that runs code raises an error. Each
+    weight of the checkpoint must be in the model, unchanged.
+    """
+    with torch.serialization.safe_globals([argparse.Namespace, types.SimpleNamespace]):  # the training arguments
+        checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    if not isinstance(checkpoint, dict) or "model" not in checkpoint:
+        raise ValueError(f"{path.name} is not a final checkpoint of rfdetr, for example checkpoint_best_total.pth")
+    weights, arguments = checkpoint["model"], checkpoint.get("args") or {}
+    record = {**(arguments if isinstance(arguments, dict) else vars(arguments)), **(checkpoint.get("model_config") or {})}
+    name, side = _upstream_class(weights, checkpoint.get("model_name"))
+    options = {key: record[key] for key in ("num_queries", "num_select", "group_detr") if record.get(key)}
+    model = getattr(rfdetr, name)(pretrain_weights=str(path.resolve()), resolution=side, device="cpu", **options)
     loaded = model.model.model.state_dict()
     # `_kp_active_mask` is a buffer of the keypoint head. A detection model does not use it.
-    if set(loaded) - {"_kp_active_mask"} != set(checkpoint):
-        raise ValueError(f"{size}: the keys of the checkpoint and of the model differ")
-    changed = [key for key, value in checkpoint.items() if not torch.equal(value, loaded[key])]
+    if set(loaded) - {"_kp_active_mask"} != set(weights) - {"_kp_active_mask"}:
+        raise ValueError(f"{path.name}: the keys of the checkpoint and of the model differ")
+    changed = [key for key, value in weights.items() if not torch.equal(value.to(loaded[key].dtype), loaded[key])]
     if changed:
-        raise ValueError(f"{size}: the load changed {changed[:5]}")
-    return model
+        raise ValueError(f"{path.name}: the load changed {changed[:5]}")
+    names = record.get("class_names")
+    return model, list(names) if names else None
+
+
+def model_facts(model: Any, names: list[str | None] | None) -> ModelFacts:
+    """Return the facts of a model. Without names, upstream uses the COCO names, also when they are wrong."""
+    if not names:
+        raise MissingClassNamesError("the checkpoint does not record its class names")
+    config, logits = model.model_config, model.model.model.class_embed.bias.shape[0]
+    return ModelFacts(type(model).__name__, config.resolution, config.num_queries, logits, config.num_select, class_slots(names, logits))
+
+
+def load(size: str, weights: Path) -> Any:
+    """Return the upstream model of one published size."""
+    return open_checkpoint(published_checkpoint(SIZES[size], weights))[0]
 
 
 def raw_export(model: Any, batch: int, opset: int, folder: Path, patched: bool = True) -> Path:

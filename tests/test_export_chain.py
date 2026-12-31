@@ -1,4 +1,5 @@
 """The export chain, on small graphs."""
+import hashlib
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,8 +10,10 @@ import pytest
 from onnx import TensorProto, helper, numpy_helper
 from onnx.reference import ReferenceEvaluator
 
-from roboflow_exporter.export.chain import BATCHES, convert_fp16, export_size, free_the_batch
-from roboflow_exporter.families import Size
+from roboflow_exporter.artifacts import sha256
+from roboflow_exporter.export.chain import convert, convert_fp16, free_the_batch
+from roboflow_exporter.export.published import BATCHES, export_size
+from roboflow_exporter.families import ModelFacts, Size
 
 
 def constant(name: str, value: np.ndarray) -> onnx.NodeProto:
@@ -89,13 +92,15 @@ def test_convert_fp16_keeps_the_type_of_a_cast_with_saturate() -> None:
     np.testing.assert_array_equal(result, np.float32([-1, -2]))
 
 
+FACTS = ModelFacts("Tiny", 4, 1, 2, 1, ["cat", None])
 VALUES = SimpleNamespace(
-    MODEL_ID="tiny", FOLDER="detectors/object_detectors/tiny", UPSTREAM={}, GRAPH_CHANGES=[],
-    SIZES={"small": Size("Tiny", 4, "tiny.pth", "https://example.org/tiny.pth", "0" * 64)},
+    MODEL_ID="tiny", FOLDER="detectors/object_detectors/tiny", UPSTREAM={}, GRAPH_CHANGES=[], CLASSES=["cat", None],
+    SIZES={"small": Size("Tiny", 4, "tiny.pth", "https://example.org/tiny.pth", hashlib.sha256(b"weights").hexdigest())},
+    published_facts=lambda size: FACTS,
 )
 
 
-def adapter(exports: list, change: float) -> SimpleNamespace:
+def adapter(exports: list, change: float = 0, facts: ModelFacts = FACTS) -> SimpleNamespace:
     """An upstream whose second run adds `change` to a constant of the graph."""
 
     def raw_export(_model: None, batch: int, _opset: int, folder: Path) -> Path:
@@ -107,30 +112,62 @@ def adapter(exports: list, change: float) -> SimpleNamespace:
         onnx.save(graph, folder / "model.onnx")
         return folder / "model.onnx"
 
-    return SimpleNamespace(load=lambda size, weights: None, raw_export=raw_export)
+    return SimpleNamespace(open_checkpoint=lambda path: (None, None), model_facts=lambda model, names: facts, raw_export=raw_export)
+
+
+@pytest.fixture
+def weights(tmp_path: Path) -> Path:
+    folder = tmp_path / "weights"
+    folder.mkdir()
+    (folder / "tiny.pth").write_bytes(b"weights")
+    return folder
 
 
 @pytest.fixture(autouse=True)
 def _versions(monkeypatch: pytest.MonkeyPatch) -> None:
     """Only the export environment has torch."""
-    monkeypatch.setattr("roboflow_exporter.export.chain.version", lambda name: "0")
+    monkeypatch.setattr("roboflow_exporter.export.published.version", lambda name: "0")
 
 
-def test_export_size_writes_each_file_with_its_lineage(tmp_path: Path) -> None:
+def test_convert_writes_the_batch_3_files(tmp_path: Path) -> None:
     exports: list[int] = []
-    export_size(VALUES, adapter(exports, 0), "small", tmp_path, tmp_path)
-    folder = tmp_path / VALUES.FOLDER
+    files = convert(adapter(exports), None, tmp_path, "mine", "nano")
+    assert exports == [2, 3]
+    assert [(key, path.name) for key, path in files.items()] == [((3, "fp32"), "mine-nano_b3_fp32.onnx"), ((3, "fp16"), "mine-nano_b3_fp16.onnx")]
+    assert sorted(tmp_path.iterdir()) == sorted(files.values())
+
+
+def test_a_published_file_is_the_file_of_the_convert_step(tmp_path: Path, weights: Path) -> None:
+    export_size(VALUES, adapter([]), "small", weights, tmp_path)
+    (tmp_path / "user").mkdir()
+    for path in convert(adapter([]), None, tmp_path / "user", "tiny", "small").values():
+        assert sha256(path) == sha256(tmp_path / VALUES.FOLDER / path.name)
+
+
+def test_export_size_writes_each_file_with_its_lineage(tmp_path: Path, weights: Path) -> None:
+    exports: list[int] = []
+    root = tmp_path / "root"
+    export_size(VALUES, adapter(exports), "small", weights, root)
+    folder = root / VALUES.FOLDER
     records = json.loads((folder / "tiny-small.lineage.json").read_text(encoding="utf-8"))
     assert exports == [*BATCHES, *BATCHES]
     assert [(record["batch"], record["precision"]) for record in records] == [(batch, precision) for batch in BATCHES for precision in ("fp32", "fp16")]
     assert sorted(path.name for path in folder.iterdir()) == sorted([*(record["file"] for record in records), "tiny-small.lineage.json"])
-    assert [path.name for path in tmp_path.iterdir()] == ["detectors"]
+    assert [path.name for path in root.iterdir()] == ["detectors"]
 
 
-def test_export_size_keeps_the_old_files_when_the_two_runs_differ(tmp_path: Path) -> None:
+@pytest.mark.parametrize(("change", "checkpoint", "facts", "error"), [
+    (1, b"weights", FACTS, "two exports of tiny-small_b1_fp32.onnx differ"),
+    (0, b"other", FACTS, "does not have the recorded SHA-256"),
+    (0, b"weights", FACTS._replace(side=8), "are not the published facts"),
+])
+def test_export_size_keeps_the_old_files_after_an_error(
+    tmp_path: Path, weights: Path, change: float, checkpoint: bytes, facts: ModelFacts, error: str,
+) -> None:
+    (weights / "tiny.pth").write_bytes(checkpoint)
     folder = tmp_path / VALUES.FOLDER
     folder.mkdir(parents=True)
     (folder / "tiny-small_b1_fp32.onnx").write_bytes(b"old")
-    with pytest.raises(RuntimeError, match="two exports of tiny-small_b1_fp32.onnx differ"):
-        export_size(VALUES, adapter([], 1), "small", tmp_path, tmp_path)
+    with pytest.raises((RuntimeError, ValueError), match=error):
+        export_size(VALUES, adapter([], change, facts=facts), "small", weights, tmp_path)
     assert [path.read_bytes() for path in folder.iterdir()] == [b"old"]

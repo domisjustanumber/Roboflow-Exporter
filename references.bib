@@ -37,3 +37,50 @@
   note = {Read the detection table},
   claim = {The COCO AP 50:95 of the released detection models is 48.4 for nano, 53.0 for small, 54.7 for medium and 56.5 for large.}
 }
+
+@misc{roboflow-oauth-start,
+  title = {Sign In With Roboflow (Getting Started)},
+  author = {{Roboflow}},
+  url = {https://docs.roboflow.com/reference/authentication/authentication/sign-in-with-roboflow-getting-started},
+  urldate = {2026-12-30},
+  review = {full-text},
+  claim = {Each client must use PKCE with S256. The redirect address must match a registered address exactly. HTTP works only for loopback addresses. An access token lasts one hour.}
+}
+
+@misc{roboflow-oauth-reference,
+  title = {Sign In With Roboflow (Developer Reference)},
+  author = {{Roboflow}},
+  url = {https://docs.roboflow.com/reference/authentication/authentication/sign-in-with-roboflow-developer-reference},
+  urldate = {2026-12-30},
+  review = {full-text},
+  claim = {The OAuth apps of a workspace are confidential clients: each token and revoke call needs the client secret. A public client, for example an MCP connector that registers itself, sends only its client ID and uses PKCE.}
+}
+
+@misc{roboflow-oauth-discovery,
+  title = {OpenID Configuration of Roboflow},
+  author = {{Roboflow}},
+  url = {https://app.roboflow.com/.well-known/openid-configuration},
+  urldate = {2026-12-30},
+  review = {full-text},
+  claim = {Roboflow has a registration endpoint, and its token endpoint accepts the client authentication method none.}
+}
+
+@misc{roboflow-weights-download,
+  title = {Download Model Weights},
+  author = {{Roboflow}},
+  url = {https://docs.roboflow.com/models/model-weights/download-roboflow-model-weights},
+  urldate = {2026-12-30},
+  review = {excerpt},
+  note = {Read the part about the manual download},
+  claim = {Each Core plan, also the Free Tier, permits the download of weights with the Python SDK. Weights of an RF-DETR NAS model have no download.}
+}
+
+@misc{roboflow-mcp-tools,
+  title = {Tool list of the Roboflow MCP server},
+  author = {{Roboflow}},
+  url = {https://mcp.roboflow.com/llms.txt},
+  urldate = {2026-12-30},
+  review = {excerpt},
+  note = {Read the lines about weights and downloads},
+  claim = {The tool models_weights_download_url gives a download address for the checkpoint of a trained model.}
+}

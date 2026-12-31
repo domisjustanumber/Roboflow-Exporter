@@ -27,8 +27,8 @@ large, in fp32 and fp16. The repository also writes the pipeline `rfdetr-rtmw-wh
 | `plans/` | A local working folder. Git ignores it. |
 | `CITATIONS.md`, `references.bib` | The form of a citation, and the sources of a published or decided thing ([section 5](#5-decision-log)) |
 | `research/` | The research notes and their sources. A module: its `AGENTS.md` holds the rules of a note. Its log is in `research/decisions/`. |
-| `roboflow_exporter/` | The Python package: the family adapter, the export chain, the sidecar and pipeline writer, and the parity code |
-| `export_env/` | The second environment: `rfdetr` and torch. Only the adapter and the reference run use it. |
+| `roboflow_exporter/` | The Python package: the family adapter, the convert step, the export of the published sizes, the converter plugin of FreeMoCap, the sidecar and pipeline writer, and the parity code |
+| `export_env/` | The second environment: `rfdetr` and torch. The plugin, the adapter and the reference run use it. |
 | `exports/` | The export root, in the storage layout of the sidecar spec. Git tracks the sidecar, the pipeline file and the lineage record. Git ignores the ONNX files. |
 | `tests/` | The tests of the exporter |
 
@@ -70,6 +70,8 @@ Do not depend on an activated virtual environment.
 Run `uv run pytest`.
 These tests must pass.
 Run `uv run pytest tools/tests` to run only the doc checks.
+The main environment and CI skip the tests of the upstream calls. After a change in `families/` or `export/`, also run
+`uv run --project export_env --with pytest==9.1.1 python -m pytest tests/test_upstream.py`.
 The doc checks test the decision log, the relative links, the private-data rule, the camera-media
 rule, the line ends, the citations and the kit text.
 Report each new test failure to the user.
@@ -100,6 +102,27 @@ A blocked request fails the test.
   `model-sidecars/model-addition-workflow/submit-your-work.md` of `skellyspecs` says.
 - Import only the public calls of skellytracker. Run its tools as commands.
 - The sidecar writer code writes each sidecar. Never write a sidecar by hand.
+- `convert` in `roboflow_exporter/export/chain.py` is the one convert step, for a published model and for the
+  model of a user ([ADR-VK8H](decisions/entries/VK8H-one-convert-step-for-published-and-user-models.md)). Put a
+  change of the files there. `published.py` holds only the checks and records of a published model.
+- Open each checkpoint with `open_checkpoint` of the adapter. It loads the file as data only. A full pickle load
+  can run code from the file of a user.
+- Take the size and the input side from the weights. Take the class names from the checkpoint or from the
+  caller. Upstream gives a model with no names the COCO names, with no error.
+- A file of the Roboflow platform has no class names, and its first class slot is the background. A file of a local
+  `rfdetr` run has the first class in the first slot. The user must check names that come from the account.
+- The convert step takes the detection models nano to large. It refuses each other kind of model.
+- `roboflow_exporter/plugin/` is the converter plugin `roboflow` of FreeMoCap
+  ([ADR-R2M5](decisions/entries/R2M5-the-converter-plugin.md)). Follow `specs/plugins/` of freemocap. Send a fault of that
+  spec to its owner.
+- `export_env/` is the project of the plugin, and the environment of each export. Each package of it comes from an
+  index or from a wheel file in that folder, never from git. The plugin has no `onnxruntime`.
+- The plugin gets a model of a Roboflow account only with "Sign in with Roboflow", as a public client with PKCE. Put no
+  client secret in this repository. Keep no token, write no token to the log, and send the token only to Roboflow.
+- `tools/build_plugin.py` makes the zip of the plugin. Keep the publishing layer out of the zip.
+- Put a system in `systems` of `export_env/pyproject.toml` only after a test on that system.
+- RF-DETR gives boxes and no points. The plugin puts the model in the place of the box detector of an installed
+  pipeline, or imports only the model.
 - The user decides each graph change of the graph review.
 - Never put an image or an ONNX file in git or in a PR.
 - Do not read the code of another branch of this repo or of another exporter.

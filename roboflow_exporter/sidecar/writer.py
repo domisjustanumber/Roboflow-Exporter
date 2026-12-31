@@ -43,6 +43,13 @@ def output_shapes(path: Path, facts: dict[str, Any], precision: str, side: int) 
     return [shape for _, _, shape in outputs]
 
 
+def size_entry(side: int, artifacts: dict[str, Any], shapes: list[list[int]]) -> dict[str, Any]:
+    return {
+        "input": {"shape": [-1, 3, side, side], "resize": {"target_size": [side, side]}},
+        "onnx": {"precision_artifacts": artifacts, "output_shapes": shapes},
+    }
+
+
 def size_block(values: Any, size: str, folder: Path) -> dict[str, Any]:
     """Return the block of one size. Each file must be the file of its lineage record."""
     side, batch = values.SIZES[size].side, values.SIDECAR["batching"]["batch"]
@@ -57,10 +64,7 @@ def size_block(values: Any, size: str, folder: Path) -> dict[str, Any]:
         artifacts[precision] = {"filename": name, "sha256": Quoted(lineage[name])}
     if shapes[0] != shapes[1]:
         raise ValueError(f"{size}: the output shapes of the precisions differ")
-    return {
-        "input": {"shape": [-1, 3, side, side], "resize": {"target_size": [side, side]}},
-        "onnx": {"precision_artifacts": artifacts, "output_shapes": shapes[0]},
-    }
+    return size_entry(side, artifacts, shapes[0])
 
 
 def write_sidecar(family: str, root: Path) -> Path:
