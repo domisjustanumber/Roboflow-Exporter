@@ -91,8 +91,9 @@ def graph_facts(queries: int, logits: int, top_k: int) -> dict[str, Any]:
 
 
 _CHECKED = (
-    " Checked on 2027-01-01: the checkpoint of each size, the start checkpoints of nano, small and medium (no source names the one of"
-    " large), the code, the training configs, the README, the docs, the model cards, the release notes, the GitHub issues and the paper."
+    " Checked on 2027-01-01: the checkpoint of each size, the start checkpoints of nano, small and medium, the code, the training"
+    " configs, the README, the docs, the model cards, the release notes, the GitHub issues and the paper. No source names the start"
+    " checkpoint of large. A public file has the name rf-detr-large-experimental.pth, and it was not read."
 )
 SIDECAR = {
     "display_name": "RF-DETR",
@@ -103,9 +104,10 @@ SIDECAR = {
             {
                 "name": "COCO 2017 (train2017)", "url": "https://cocodataset.org/", "use": "training",
                 "license": {"id": "CC-BY-4.0 AND LicenseRef-COCO-Images", "url": "https://cocodataset.org/#termsofuse"},
-                "unconfirmed_reason": "Roboflow names COCO for all sizes, in its docs and its model cards. The settings in the checkpoints"
-                " of nano, small and medium also name it. Not confirmed: COCO for large, because its checkpoint has no settings, and the"
-                " year 2017 and the split train2017 for nano, small, medium and large." + _CHECKED,
+                "unconfirmed_reason": "Roboflow names COCO for all sizes in its docs, and COCO 2017 in its model cards. The settings in the"
+                " checkpoints of nano, small and medium name COCO, with no year. Not confirmed: COCO for large, because its checkpoint has no"
+                " settings, and the year 2017 for nano, small, medium and large, because only the model cards give it. No source names the"
+                " split train2017 for these files." + _CHECKED,
             },
             {
                 "name": "Objects365", "url": "https://www.objects365.org/", "use": "pretraining",
@@ -123,10 +125,9 @@ SIDECAR = {
                     "unknown_reason": "The DINOv2 model card (MODEL_CARD.md of facebookresearch/dinov2) names the dataset"
                     " and gives no license for it. Checked on 2026-12-21.",
                 },
-                "unconfirmed_reason": "The RF-DETR paper says that the backbone of each size started from DINOv2-S, and the model card of"
-                " DINOv2 names LVD-142M. Not confirmed for nano, small, medium and large: no source names the DINOv2 file that the training"
-                " started from, and the public DINOv2-S file does not name its training data. Also checked: the code, the configs and the paper"
-                " of DINOv2." + _CHECKED,
+                "unconfirmed_reason": "The RF-DETR paper says that the backbone of each size started from DINOv2-S. The code and the model card"
+                " of DINOv2 name LVD-142M for its public DINOv2-S files. Not confirmed for nano, small, medium and large: no source names the"
+                " DINOv2 file that the training started from. Also checked: the configs and the paper of DINOv2." + _CHECKED,
             },
         ],
     },
