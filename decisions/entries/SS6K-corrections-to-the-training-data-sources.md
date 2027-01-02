@@ -1,6 +1,7 @@
 # SS6K — Corrections to the sources for the training data of RF-DETR
 
-**Status:** evidence, 2027-01-01 (from the review of the model bundle).
+**Status:** evidence; used by [JW6X](JW6X-datasets-of-sam2-in-the-list-and-two-accepted-differences.md), 2027-01-02 (PR: pending). Was: evidence, 2027-01-01 (from the review of the model
+bundle).
 
 ## Decision
 

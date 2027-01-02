@@ -547,7 +547,7 @@ wheels = [
 
 [[package]]
 name = "roboflow-exporter"
-version = "0.2.1a4"
+version = "0.2.1a5"
 source = { virtual = "." }
 dependencies = [
     { name = "numpy" },

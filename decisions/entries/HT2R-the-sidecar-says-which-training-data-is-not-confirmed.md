@@ -1,7 +1,8 @@
 # HT2R — The sidecar says which training data of RF-DETR is not confirmed
 
-**Status:** absorbed into [AGENTS.md](../../AGENTS.md#4-project-rules), 2027-01-01 (accepted on 2027-01-01: user, for the form and
-for the SAM2 rule; a session wrote the text of the reasons).
+**Status:** superseded by [JW6X](JW6X-datasets-of-sam2-in-the-list-and-two-accepted-differences.md), 2027-01-02 (PR: pending). Was: absorbed into
+[AGENTS.md](../../AGENTS.md#4-project-rules), 2027-01-01 (accepted on 2027-01-01: user, for the form and for the SAM2 rule; a session
+wrote the text of the reasons).
 
 ## Decision
 

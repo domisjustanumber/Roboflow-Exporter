@@ -127,10 +127,11 @@ A blocked request fails the test.
 - Compare each exported file of a published model with the original model. The three steps are `host`, `reference` and
   `compare` of `roboflow_exporter/parity/`. Do not make a limit larger for a file that fails. Only the user accepts a
   difference, and the model card then lists it ([ADR-8X7D](decisions/entries/8X7D-accepted-differences-from-the-original.md)).
-- The licence block of RF-DETR names COCO 2017, Objects365 and LVD-142M. Upstream does not confirm each part. Each dataset
-  has `unconfirmed_reason` in the sidecar, and the model card has the heading "Training data that is not confirmed". Do not
-  write that the list is proven. Remove a key only when primary evidence confirms the dataset for each size
-  ([ADR-HT2R](decisions/entries/HT2R-the-sidecar-says-which-training-data-is-not-confirmed.md)).
+- The licence block of RF-DETR names COCO 2017, Objects365, LVD-142M and the three datasets of SAM2, the model that made
+  labels for the pre-training. Upstream does not confirm each part. Each dataset has `unconfirmed_reason` in the
+  sidecar, and the model card has the heading "Training data that is not confirmed". Do not write that the list is
+  proven. Remove a key only when primary evidence confirms the dataset for each size
+  ([ADR-JW6X](decisions/entries/JW6X-datasets-of-sam2-in-the-list-and-two-accepted-differences.md)).
 - The plugin gets a model of a Roboflow account only with "Sign in with Roboflow", as a public client with PKCE. Put no
   client secret in this repository. Keep no token, write no token to the log, and send the token only to Roboflow.
 - `uv run python -m freemocap_plugin_kit.pack export_env temp/plugin` makes the zip of the plugin. It takes

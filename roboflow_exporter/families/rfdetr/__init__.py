@@ -91,9 +91,15 @@ def graph_facts(queries: int, logits: int, top_k: int) -> dict[str, Any]:
 
 
 _CHECKED = (
-    " Checked on 2027-01-01: the checkpoint of each size, the start checkpoints of nano, small and medium, the code, the training"
-    " configs, the README, the docs, the model cards, the release notes, the GitHub issues and the paper. No source names the start"
-    " checkpoint of large. A public file has the name rf-detr-large-experimental.pth, and it was not read."
+    " Checked on 2027-01-01 and 2027-01-02: the checkpoint and the public start checkpoint of each size, the code, the training configs, the README, the"
+    " docs, the model cards, the release notes, the GitHub issues and the paper. No source names the start checkpoint of large. The file"
+    " rf-detr-large-experimental.pth has almost the same weights as the released file, and it names no dataset."
+)
+_SAM2 = (
+    "The model SAM2 made labels of Objects365 for the pre-training of the model family, say the RF-DETR paper (arXiv 2511.09554v2, appendix A)"
+    " and a member of Roboflow (roboflow/rf-detr issue 1772). The SAM2 paper (arXiv 2408.00714v2) names this dataset for its released model. Not"
+    " confirmed for nano, small, medium and large: no source says it for a released file, the main text of the RF-DETR paper names these"
+    " labels only for the segmentation models, and no source names the SAM2 file. Also checked: the README of SAM2." + _CHECKED
 )
 SIDECAR = {
     "display_name": "RF-DETR",
@@ -114,9 +120,9 @@ SIDECAR = {
                 "license": {"id": "CC-BY-4.0 AND LicenseRef-Objects365-Images", "url": "https://www.objects365.org/download.html"},
                 "unconfirmed_reason": "The RF-DETR paper (arXiv 2511.09554v2) names Objects365 for the model family. Not confirmed for nano,"
                 " small, medium and large: no source names it for a released file of these sizes. A member of Roboflow calls it an inference from the"
-                " paper for nano (roboflow/rf-detr issue 1772). It is also not clear if the model SAM2 made labels for this training. One"
-                " sentence of the paper names only the segmentation models, and one names the segmentation and detection heads."
-                " SAM2 learned from SA-1B (only for research), SA-V and a dataset that is not public." + _CHECKED,
+                " paper for nano (roboflow/rf-detr issue 1772). The model SAM2"
+                " made labels for this training, say appendix A of the paper and the same member. The main text of the paper names these labels"
+                " only for the segmentation models. The datasets of SAM2 are also in this list." + _CHECKED,
             },
             {
                 "name": "LVD-142M (DINOv2 backbone)", "use": "pretraining",
@@ -128,6 +134,25 @@ SIDECAR = {
                 "unconfirmed_reason": "The RF-DETR paper says that the backbone of each size started from DINOv2-S. The code and the model card"
                 " of DINOv2 name LVD-142M for its public DINOv2-S files. Not confirmed for nano, small, medium and large: no source names the"
                 " DINOv2 file that the training started from. Also checked: the configs and the paper of DINOv2." + _CHECKED,
+            },
+            {
+                "name": "SA-1B (label model SAM2)", "url": "https://ai.meta.com/datasets/segment-anything/", "use": "pretraining",
+                "license": {"id": "LicenseRef-SA-1B", "url": "https://ai.meta.com/datasets/segment-anything/"},
+                "unconfirmed_reason": "Meta permits this dataset only for research. " + _SAM2,
+            },
+            {
+                "name": "SA-V (label model SAM2)", "url": "https://ai.meta.com/datasets/segment-anything-video/", "use": "pretraining",
+                "license": {"id": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"},
+                "unconfirmed_reason": _SAM2,
+            },
+            {
+                "name": "Internal dataset of the SAM2 paper (label model SAM2)", "use": "pretraining",
+                "license": {
+                    "id": "unknown",
+                    "unknown_reason": "The SAM2 paper (arXiv 2408.00714v2, section 5.2) says only that Meta used internally available licensed"
+                    " video data. The paper and the README of facebookresearch/sam2 give no license for it. Checked on 2027-01-02.",
+                },
+                "unconfirmed_reason": "The dataset is not public. " + _SAM2,
             },
         ],
     },

@@ -11,7 +11,9 @@ the reason for a decision. The [index](README.md) has the Active and Proposed en
 
 | # | Decision | Status |
 |---|----------|--------|
-| [HT2R](entries/HT2R-the-sidecar-says-which-training-data-is-not-confirmed.md) | Each training dataset of RF-DETR has `unconfirmed_reason` in the sidecar; the datasets of SAM2 are not in the list | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
+| [JW6X](entries/JW6X-datasets-of-sam2-in-the-list-and-two-accepted-differences.md) | The list of training data has the three datasets of SAM2, each not confirmed; the user accepted the resize and the sigmoid with their exact values | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
+| [SS6K](entries/SS6K-corrections-to-the-training-data-sources.md) | The model cards of RF-DETR name COCO 2017, and a possible start checkpoint of large is public | evidence; used by JW6X |
+| [HT2R](entries/HT2R-the-sidecar-says-which-training-data-is-not-confirmed.md) | Each training dataset of RF-DETR has `unconfirmed_reason` in the sidecar; the datasets of SAM2 are not in the list | superseded by JW6X |
 | [7Q19](entries/7Q19-training-data-that-upstream-does-not-confirm.md) | The sidecar names three training datasets, and the model card says which parts upstream does not confirm | superseded by HT2R |
 | [8X7D](entries/8X7D-accepted-differences-from-the-original.md) | The comparison of each published file with the original, and the two differences that the user accepted | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [6KHN](entries/6KHN-export-error-against-the-original.md) | The exported files against the original model: the 8 files pass | evidence; used by 8X7D |
