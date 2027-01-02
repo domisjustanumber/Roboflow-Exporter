@@ -11,6 +11,7 @@ the reason for a decision. The [index](README.md) has the Active and Proposed en
 
 | # | Decision | Status |
 |---|----------|--------|
+| [7Q19](entries/7Q19-training-data-that-upstream-does-not-confirm.md) | The sidecar names three training datasets, and the model card says which parts upstream does not confirm | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [8X7D](entries/8X7D-accepted-differences-from-the-original.md) | The comparison of each published file with the original, and the two differences that the user accepted | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [6KHN](entries/6KHN-export-error-against-the-original.md) | The exported files against the original model: the 8 files pass | evidence; used by 8X7D |
 | [B605](entries/B605-licence-of-this-repository.md) | The licence of this repository is AGPL-3.0-or-later | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |

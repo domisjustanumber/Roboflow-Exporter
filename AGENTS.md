@@ -127,6 +127,9 @@ A blocked request fails the test.
 - Compare each exported file of a published model with the original model. The three steps are `host`, `reference` and
   `compare` of `roboflow_exporter/parity/`. Do not make a limit larger for a file that fails. Only the user accepts a
   difference, and the model card then lists it ([ADR-8X7D](decisions/entries/8X7D-accepted-differences-from-the-original.md)).
+- The licence block of RF-DETR names COCO 2017, Objects365 and LVD-142M. Upstream does not confirm each part. The model card
+  says which parts, and the sidecar gets no key for it. Do not write that the list is proven
+  ([ADR-7Q19](decisions/entries/7Q19-training-data-that-upstream-does-not-confirm.md)).
 - The plugin gets a model of a Roboflow account only with "Sign in with Roboflow", as a public client with PKCE. Put no
   client secret in this repository. Keep no token, write no token to the log, and send the token only to Roboflow.
 - `uv run python -m freemocap_plugin_kit.pack export_env temp/plugin` makes the zip of the plugin. It takes
