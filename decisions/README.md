@@ -22,7 +22,7 @@ These entries are `accepted`.
 | [0001](entries/0001-decision-log-agents-md-and-private-data.md) | Decision log and its rules; `AGENTS.md` files hold the instructions; `plans/` is local; no private data | accepted |
 | [ZJD9](entries/ZJD9-scope-and-rulings-of-the-rebuild.md) | Scope: RF-DETR nano to large, the pipeline, and the rulings of the user against the guide | accepted |
 | [VCR5](entries/VCR5-kit-commit-answers-and-skipped-units.md) | Kit commit, answers to the kit questions and skipped units | accepted |
-| [VD4R](entries/VD4R-skellytracker-branch-and-the-declared-format-versions.md) | skellytracker from `dom/sidecars-pipelines-jpegs`; environments and folders; declared format versions; pre-release versions | accepted |
+| [36CN](entries/36CN-sidecar-format-alpha-2.md) | skellytracker from `dom/more-models`; sidecar format `2.0.0-alpha.2`, pipeline format `2.0.0-alpha.3`; environments and folders | accepted |
 | [2MDY](entries/2MDY-upload-of-the-pre-release-sidecar.md) | The pre-release sidecar and pipeline are on Hugging Face, as an exception to the publish ban | accepted |
 | [957B](entries/957B-export-tool-opset-fp16-and-licence.md) | Export tool, opset 20, `GridSample` in float32 in fp16, batch 3 files, licence block | accepted |
 | [E6AD](entries/E6AD-graph-changes-of-rf-detr.md) | Two bit-identical graph changes let the batch 3 file convert to each batch | accepted |
@@ -34,7 +34,6 @@ These entries wait for a decision of the user. Section is the section or area of
 
 | # | Decision | Section | Status |
 |---|----------|---------|--------|
-| [36CN](entries/36CN-sidecar-format-alpha-2.md) | Sidecar format `2.0.0-alpha.2`, pipeline format `2.0.0-alpha.3`, and skellytracker from `dom/more-models` | none | proposed |
 
 The entries that are `rejected`, `superseded by XXXX`, `absorbed into <path>#<anchor>`,
 `evidence; used by XXXX`, `evidence; replaced by XXXX` or `done` are in [historical.md](historical.md).

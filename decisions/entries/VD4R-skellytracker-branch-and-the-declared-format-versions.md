@@ -1,6 +1,6 @@
 # VD4R — The skellytracker branch, the environments and the declared format versions
 
-**Status:** accepted, 2026-12-23 (user).
+**Status:** superseded by [36CN](36CN-sidecar-format-alpha-2.md), 2027-01-01 (branch dom/parity-original). Was: accepted, 2026-12-23 (user).
 
 This entry supersedes [ADR-ECW1](ECW1-skellytracker-dependency-and-folders.md) in full. It also replaces
 item 7 of [ADR-ZJD9](ZJD9-scope-and-rulings-of-the-rebuild.md). Items 1, 5 and 6 are new or changed. The

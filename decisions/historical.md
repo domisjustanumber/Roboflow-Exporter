@@ -20,4 +20,5 @@ the reason for a decision. The [index](README.md) has the Active and Proposed en
 | [R71A](entries/R71A-comparison-before-an-import.md) | The plugin compares each converted file with upstream before an import: its ONNX Runtime, the limits and the picture | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [BGT9](entries/BGT9-which-class-slot-has-which-name.md) | Which class slot of an RF-DETR file has which name: platform files, old local files, names that are not valid | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [R47F](entries/R47F-parity-with-upstream-and-gpu-placement.md) | Parity: fp32 has the noise of the upstream model, fp16 is over the limits of the spec; GPU placement | evidence; used by 957B |
+| [VD4R](entries/VD4R-skellytracker-branch-and-the-declared-format-versions.md) | skellytracker from `dom/sidecars-pipelines-jpegs`; environments and folders; declared format versions; pre-release versions | superseded by 36CN |
 | [ECW1](entries/ECW1-skellytracker-dependency-and-folders.md) | The skellytracker dependency, the environments and the folder names | superseded by VD4R |
