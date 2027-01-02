@@ -7,7 +7,7 @@ import onnx
 import pytest
 import yaml
 from onnx import TensorProto, helper
-from skellytracker.core.detectors.catalog import load_detector_sidecar
+from skellytracker.core.detectors.models.catalog import load_detector_sidecar
 from skellytracker.core.pipelines import load_pipeline
 
 from roboflow_exporter.artifacts import PRECISIONS, lineage_name, onnx_name, sha256

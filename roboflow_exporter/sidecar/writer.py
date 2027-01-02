@@ -17,7 +17,7 @@ import onnx
 from roboflow_exporter.artifacts import PRECISIONS, lineage_name, onnx_name, sha256
 from roboflow_exporter.sidecar.yaml_file import Quoted, dump
 
-SCHEMA_VERSION = "2.0.0-alpha.1"
+SCHEMA_VERSION = "2.0.0-alpha.2"
 SOURCE = "roboflow-exporter"
 PROJECT = Path(__file__).parents[2] / "pyproject.toml"
 

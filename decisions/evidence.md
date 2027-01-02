@@ -10,5 +10,6 @@ accepted entry uses, or that a later measurement replaces, is in [historical.md]
 
 | # | Decision | Status |
 |---|----------|--------|
+| [C1BQ](entries/C1BQ-gpu-minimum-and-overflow-test.md) | The 8 published files pass on the GPU EPs that the spec requires, and the overflow test; fp16 does not open on `directml` | evidence |
 | [0SQZ](entries/0SQZ-pipeline-comparison-rf-detr-and-yolox.md) | RF-DETR medium against YOLOX in the whole-body pipeline: almost equal keypoints, 6 fewer frames | evidence |
 | [TPM8](entries/TPM8-effect-of-an-antialiased-resize.md) | An antialiased resize adds 0.1 to 0.4 AP on COCO for nano to medium, and gives no measurable change for persons at 1080p | evidence |

@@ -29,6 +29,10 @@ The published files have batch size 3. skellytracker converts them to the batch 
 You need [uv](https://docs.astral.sh/uv/). Run `uv sync` in a clone of this repository. It installs a
 skellytracker that can run RF-DETR. An older skellytracker cannot run the pipeline.
 
+The files on Hugging Face have an older format, which the skellytracker of this version cannot load. Until the next upload,
+use the commit [`623103f`](https://github.com/domisjustanumber/Roboflow-Exporter/tree/623103f9abbbaab4b850fab06c42920cf69fdeac)
+of this repository to run the code below.
+
 Then run this code with `uv run python`:
 
 ```python

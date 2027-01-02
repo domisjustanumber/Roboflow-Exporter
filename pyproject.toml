@@ -1,6 +1,6 @@
 [project]
 name = "roboflow-exporter"
-version = "0.2.1-alpha.1"
+version = "0.2.1-alpha.2"
 description = "Exports RF-DETR detection models to ONNX and writes their sidecar for skellytracker"
 requires-python = "==3.13.18"
 license = "AGPL-3.0-or-later"
@@ -25,19 +25,19 @@ dev = [
 
 [tool.uv.sources]
 freemocap-plugin-kit = { path = "export_env/freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl" }
-# A full commit SHA of the branch dom/sidecars-pipelines-jpegs. Move it to the 2.0.0 pre-release when it exists.
-skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "3ea8e4f575a64abd9d4c769ff0b3d662fc8e0a7d" }
+# A full commit SHA of the branch dom/more-models. Move it to the 2.0.0 pre-release when it exists.
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "db6483ca9ebd72d813825f3182eaae4074007410" }
 
 # The declared format versions (implementer-guide.md of skellyspecs). tests/test_skellyspecs.py checks them.
 # No suite: skellytracker is the host, and it runs the conformance suites.
 [tool.skellyspecs]
 repository = "https://github.com/domisjustanumber/skellyspecs"
-commit = "3b5a3380010ae56a92099babfe8483643e83bce3"
+commit = "667fd9316195bd0f0397a23bcb8ba14d84b73b89"
 suite = []
 
 [[tool.skellyspecs.format]]
 id = "model-sidecars"
-writes = "2.0.0-alpha.1"
+writes = "2.0.0-alpha.2"
 written_in = [
     "roboflow_exporter/sidecar/writer.py",
     "exports/detectors/object_detectors/rfdetr/rfdetr.yaml",
@@ -46,7 +46,7 @@ written_in = [
 # The pipeline takes its version from the built-in pipeline of skellytracker.
 [[tool.skellyspecs.format]]
 id = "tracker-pipelines"
-writes = "2.0.0-alpha.2"
+writes = "2.0.0-alpha.3"
 written_in = ["exports/pipelines/rfdetr-rtmw-wholebody.pipeline.yaml"]
 
 [tool.pytest.ini_options]

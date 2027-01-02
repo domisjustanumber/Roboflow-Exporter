@@ -15,7 +15,7 @@ import cv2
 import numpy as np
 import yaml
 from skellytracker.core.detectors import create_detector
-from skellytracker.core.detectors.generic.inference import run_batches
+from skellytracker.core.detectors.models.inference import run_batches
 from skellytracker.core.detectors.processing.pre.preprocess import BatchPreprocessor
 
 from roboflow_exporter.artifacts import PRECISIONS, sha256
