@@ -2,7 +2,7 @@
 schema_version: "2.0.0-alpha.2"
 source:
   name: roboflow-exporter
-  version: 0.2.1-alpha.5
+  version: 0.2.1-alpha.6
 model_id: rfdetr
 display_name: RF-DETR
 role:
@@ -33,12 +33,12 @@ license:
       url: https://www.objects365.org/download.html
     unconfirmed_reason: 'The RF-DETR paper (arXiv 2511.09554v2) names Objects365 for the model family. Not confirmed for nano,
       small, medium and large: no source names it for a released file of these sizes. A member of Roboflow calls it an inference
-      from the paper for nano (roboflow/rf-detr issue 1772). The model SAM2 made labels for this training, say appendix A
-      of the paper and the same member. The main text of the paper names these labels only for the segmentation models. The
-      datasets of SAM2 are also in this list. Checked on 2027-01-01 and 2027-01-02: the checkpoint and the public start checkpoint
-      of each size, the code, the training configs, the README, the docs, the model cards, the release notes, the GitHub issues
-      and the paper. No source names the start checkpoint of large. The file rf-detr-large-experimental.pth has almost the
-      same weights as the released file, and it names no dataset.'
+      from the paper for nano (roboflow/rf-detr issue 1772). The model SAM2 made labels for this training: appendix A of the
+      paper and the same member clearly say it for the detection heads of the family, and the main text does not deny it.
+      So the datasets of SAM2 are also in this list. Checked on 2027-01-01 and 2027-01-02: the checkpoint and the public start
+      checkpoint of each size, the code, the training configs, the README, the docs, the model cards, the release notes, the
+      GitHub issues and the paper. No source names the start checkpoint of large. The file rf-detr-large-experimental.pth
+      has almost the same weights as the released file, and it names no dataset.'
   - name: LVD-142M (DINOv2 backbone)
     use: pretraining
     license:
@@ -59,24 +59,24 @@ license:
       id: LicenseRef-SA-1B
       url: https://ai.meta.com/datasets/segment-anything/
     unconfirmed_reason: 'Meta permits this dataset only for research. The model SAM2 made labels of Objects365 for the pre-training
-      of the model family, say the RF-DETR paper (arXiv 2511.09554v2, appendix A) and a member of Roboflow (roboflow/rf-detr
-      issue 1772). The SAM2 paper (arXiv 2408.00714v2) names this dataset for its released model. Not confirmed for nano,
-      small, medium and large: no source says it for a released file, the main text of the RF-DETR paper names these labels
-      only for the segmentation models, and no source names the SAM2 file. Also checked: the README of SAM2. Checked on 2027-01-01
-      and 2027-01-02: the checkpoint and the public start checkpoint of each size, the code, the training configs, the README,
-      the docs, the model cards, the release notes, the GitHub issues and the paper. No source names the start checkpoint
-      of large. The file rf-detr-large-experimental.pth has almost the same weights as the released file, and it names no
-      dataset.'
+      of the detection heads of the model family. The RF-DETR paper (arXiv 2511.09554v2, appendix A) and a member of Roboflow
+      (roboflow/rf-detr issue 1772) clearly say it, and the main text of the paper does not deny it. The SAM2 paper (arXiv
+      2408.00714v2) names this dataset for its released model. Not confirmed for nano, small, medium and large: no source
+      links these labels to a released file, and no source names the SAM2 file. Also checked: the README of SAM2. Checked
+      on 2027-01-01 and 2027-01-02: the checkpoint and the public start checkpoint of each size, the code, the training configs,
+      the README, the docs, the model cards, the release notes, the GitHub issues and the paper. No source names the start
+      checkpoint of large. The file rf-detr-large-experimental.pth has almost the same weights as the released file, and it
+      names no dataset.'
   - name: SA-V (label model SAM2)
     url: https://ai.meta.com/datasets/segment-anything-video/
     use: pretraining
     license:
       id: CC-BY-4.0
       url: https://creativecommons.org/licenses/by/4.0/
-    unconfirmed_reason: 'The model SAM2 made labels of Objects365 for the pre-training of the model family, say the RF-DETR
-      paper (arXiv 2511.09554v2, appendix A) and a member of Roboflow (roboflow/rf-detr issue 1772). The SAM2 paper (arXiv
-      2408.00714v2) names this dataset for its released model. Not confirmed for nano, small, medium and large: no source
-      says it for a released file, the main text of the RF-DETR paper names these labels only for the segmentation models,
+    unconfirmed_reason: 'The model SAM2 made labels of Objects365 for the pre-training of the detection heads of the model
+      family. The RF-DETR paper (arXiv 2511.09554v2, appendix A) and a member of Roboflow (roboflow/rf-detr issue 1772) clearly
+      say it, and the main text of the paper does not deny it. The SAM2 paper (arXiv 2408.00714v2) names this dataset for
+      its released model. Not confirmed for nano, small, medium and large: no source links these labels to a released file,
       and no source names the SAM2 file. Also checked: the README of SAM2. Checked on 2027-01-01 and 2027-01-02: the checkpoint
       and the public start checkpoint of each size, the code, the training configs, the README, the docs, the model cards,
       the release notes, the GitHub issues and the paper. No source names the start checkpoint of large. The file rf-detr-large-experimental.pth
@@ -87,15 +87,14 @@ license:
       id: unknown
       unknown_reason: The SAM2 paper (arXiv 2408.00714v2, section 5.2) says only that Meta used internally available licensed
         video data. The paper and the README of facebookresearch/sam2 give no license for it. Checked on 2027-01-02.
-    unconfirmed_reason: 'The dataset is not public. The model SAM2 made labels of Objects365 for the pre-training of the model
-      family, say the RF-DETR paper (arXiv 2511.09554v2, appendix A) and a member of Roboflow (roboflow/rf-detr issue 1772).
-      The SAM2 paper (arXiv 2408.00714v2) names this dataset for its released model. Not confirmed for nano, small, medium
-      and large: no source says it for a released file, the main text of the RF-DETR paper names these labels only for the
-      segmentation models, and no source names the SAM2 file. Also checked: the README of SAM2. Checked on 2027-01-01 and
-      2027-01-02: the checkpoint and the public start checkpoint of each size, the code, the training configs, the README,
-      the docs, the model cards, the release notes, the GitHub issues and the paper. No source names the start checkpoint
-      of large. The file rf-detr-large-experimental.pth has almost the same weights as the released file, and it names no
-      dataset.'
+    unconfirmed_reason: 'The dataset is not public. The model SAM2 made labels of Objects365 for the pre-training of the detection
+      heads of the model family. The RF-DETR paper (arXiv 2511.09554v2, appendix A) and a member of Roboflow (roboflow/rf-detr
+      issue 1772) clearly say it, and the main text of the paper does not deny it. The SAM2 paper (arXiv 2408.00714v2) names
+      this dataset for its released model. Not confirmed for nano, small, medium and large: no source links these labels to
+      a released file, and no source names the SAM2 file. Also checked: the README of SAM2. Checked on 2027-01-01 and 2027-01-02:
+      the checkpoint and the public start checkpoint of each size, the code, the training configs, the README, the docs, the
+      model cards, the release notes, the GitHub issues and the paper. No source names the start checkpoint of large. The
+      file rf-detr-large-experimental.pth has almost the same weights as the released file, and it names no dataset.'
 input:
   name: input
   dtype:

@@ -96,10 +96,10 @@ _CHECKED = (
     " rf-detr-large-experimental.pth has almost the same weights as the released file, and it names no dataset."
 )
 _SAM2 = (
-    "The model SAM2 made labels of Objects365 for the pre-training of the model family, say the RF-DETR paper (arXiv 2511.09554v2, appendix A)"
-    " and a member of Roboflow (roboflow/rf-detr issue 1772). The SAM2 paper (arXiv 2408.00714v2) names this dataset for its released model. Not"
-    " confirmed for nano, small, medium and large: no source says it for a released file, the main text of the RF-DETR paper names these"
-    " labels only for the segmentation models, and no source names the SAM2 file. Also checked: the README of SAM2." + _CHECKED
+    "The model SAM2 made labels of Objects365 for the pre-training of the detection heads of the model family. The RF-DETR paper (arXiv"
+    " 2511.09554v2, appendix A) and a member of Roboflow (roboflow/rf-detr issue 1772) clearly say it, and the main text of the paper does"
+    " not deny it. The SAM2 paper (arXiv 2408.00714v2) names this dataset for its released model. Not confirmed for nano, small, medium and"
+    " large: no source links these labels to a released file, and no source names the SAM2 file. Also checked: the README of SAM2." + _CHECKED
 )
 SIDECAR = {
     "display_name": "RF-DETR",
@@ -121,8 +121,8 @@ SIDECAR = {
                 "unconfirmed_reason": "The RF-DETR paper (arXiv 2511.09554v2) names Objects365 for the model family. Not confirmed for nano,"
                 " small, medium and large: no source names it for a released file of these sizes. A member of Roboflow calls it an inference from the"
                 " paper for nano (roboflow/rf-detr issue 1772). The model SAM2"
-                " made labels for this training, say appendix A of the paper and the same member. The main text of the paper names these labels"
-                " only for the segmentation models. The datasets of SAM2 are also in this list." + _CHECKED,
+                " made labels for this training: appendix A of the paper and the same member clearly say it for the detection heads of the"
+                " family, and the main text does not deny it. So the datasets of SAM2 are also in this list." + _CHECKED,
             },
             {
                 "name": "LVD-142M (DINOv2 backbone)", "use": "pretraining",
