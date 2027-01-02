@@ -115,9 +115,11 @@ not cover:
   file. [`kit.toml`](kit.toml) lists them;
 - the model weights.
 
-The RF-DETR weights have the licence Apache-2.0. The sidecar also names the training datasets. One of
-them, Objects365, is available only for academic use [@objects365-download]. For the details, read
-[ADR-957B](decisions/entries/957B-export-tool-opset-fp16-and-licence.md).
+The RF-DETR weights have the licence Apache-2.0. The sidecar also names the training datasets, and it says
+which parts upstream does not confirm. One of them, Objects365, is available only for academic use
+[@objects365-download]. For the details, read
+[ADR-957B](decisions/entries/957B-export-tool-opset-fp16-and-licence.md) and
+[ADR-HT2R](decisions/entries/HT2R-the-sidecar-says-which-training-data-is-not-confirmed.md).
 
 ## Development
 
