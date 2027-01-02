@@ -11,6 +11,8 @@ the reason for a decision. The [index](README.md) has the Active and Proposed en
 
 | # | Decision | Status |
 |---|----------|--------|
+| [8X7D](entries/8X7D-accepted-differences-from-the-original.md) | The comparison of each published file with the original, and the two differences that the user accepted | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
+| [6KHN](entries/6KHN-export-error-against-the-original.md) | The exported files against the original model: the 8 files pass | evidence; used by 8X7D |
 | [B605](entries/B605-licence-of-this-repository.md) | The licence of this repository is AGPL-3.0-or-later | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [VK8H](entries/VK8H-one-convert-step-for-published-and-user-models.md) | One convert step for the published models and the models of users; safe load; facts from the weights | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |
 | [R2M5](entries/R2M5-the-converter-plugin.md) | The converter plugin `roboflow`: environment, zip, sources, sign-in and pipelines | absorbed into [AGENTS.md](../AGENTS.md#4-project-rules) |

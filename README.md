@@ -82,10 +82,19 @@ installs plugins. The GitHub releases of this repository hold the zip of the plu
 
 ## Known limits
 
-- **Accuracy of fp16.** The boxes and the scores of the fp16 files differ from the upstream model by more
-  than the sidecar spec permits, in all sizes. The upstream model has errors of a similar size when it
-  runs in float16. In fp32, the scores of medium and large are also a little over the limit
-  ([ADR-R47F](decisions/entries/R47F-parity-with-upstream-and-gpu-placement.md)).
+- **Differences from the original models.** Each file passes the comparison with the original model of the sidecar
+  spec. A box is in pixels of the model input ([ADR-6KHN](decisions/entries/6KHN-export-error-against-the-original.md)).
+
+  | Size | fp32: largest box, score | fp16: 95 % of the values, box, score | fp16: largest box, score |
+  |---|---|---|---|
+  | nano | 0.0097, 0.00009 | 0.14, 0.004 | 0.22, 0.028 |
+  | small | 0.0012, 0.00008 | 0.37, 0.013 | 2.85, 0.090 |
+  | medium | 0.0003, 0.00001 | 0.28, 0.008 | 1.40, 0.011 |
+  | large | 0.0016, 0.00001 | 0.51, 0.007 | 0.71, 0.010 |
+
+  The score of small in fp16 is above the usual limit of 0.01. The original model changes more than this when it runs in
+  float16. skellytracker also resizes an image and rounds a score in a slightly different way than `rfdetr`. The user
+  accepted these two differences ([ADR-8X7D](decisions/entries/8X7D-accepted-differences-from-the-original.md)).
 - **Speed.** On an RTX 3070, RF-DETR medium took 14.1 ms for an image, and the YOLOX detector of the
   built-in pipeline took 7.5 ms. The keypoints of the two pipelines had a median difference of 1.1 px
   ([ADR-0SQZ](decisions/entries/0SQZ-pipeline-comparison-rf-detr-and-yolox.md)).

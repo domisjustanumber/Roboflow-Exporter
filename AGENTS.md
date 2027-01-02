@@ -124,6 +124,9 @@ A blocked request fails the test.
 - The plugin compares each converted file with upstream before the import. A bad fp32 file stops the import. A bad fp16
   file is left out. Change a limit of `roboflow_exporter/plugin/compare.py` only after a new measurement
   ([ADR-R71A](decisions/entries/R71A-comparison-before-an-import.md)).
+- Compare each exported file of a published model with the original model. The three steps are `host`, `reference` and
+  `compare` of `roboflow_exporter/parity/`. Do not make a limit larger for a file that fails. Only the user accepts a
+  difference, and the model card then lists it ([ADR-8X7D](decisions/entries/8X7D-accepted-differences-from-the-original.md)).
 - The plugin gets a model of a Roboflow account only with "Sign in with Roboflow", as a public client with PKCE. Put no
   client secret in this repository. Keep no token, write no token to the log, and send the token only to Roboflow.
 - `uv run python -m freemocap_plugin_kit.pack export_env temp/plugin` makes the zip of the plugin. It takes

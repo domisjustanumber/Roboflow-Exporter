@@ -9,6 +9,7 @@ import socket
 import sys
 import zipfile
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -171,3 +172,23 @@ def test_the_plugin_imports_a_file_from_its_zip(upstream: Any, tmp_path: Path) -
         model = onnx.load(tmp_path / "work" / "roboflow" / "run" / f"run-nano_b3_{precision}.onnx")
         (metadata,) = (json.loads(item.value) for item in model.metadata_props if item.key == "rfdetr_inference")
         assert metadata["class_names"] == ["", "cat", "dog"]
+
+
+def test_the_accepted_decode_of_the_comparison_changes_only_the_last_bits_of_a_score(upstream: Any) -> None:
+    import numpy as np
+    import torch
+    from rfdetr.models.postprocess import PostProcess
+
+    from roboflow_exporter.parity.reference import decode
+
+    random = np.random.default_rng(0)
+    dets, labels = random.random((300, 4), np.float32), random.normal(-2, 1, (300, 91)).astype(np.float32)
+    labels[:, 3:] = -9  # fewer rows than the decode can keep
+    model = SimpleNamespace(model=SimpleNamespace(postprocess=PostProcess()))
+    before = torch.Tensor.sigmoid
+    unchanged, accepted = (decode(model, dets, labels, (480, 640), accepted=accepted) for accepted in (False, True))
+    assert torch.Tensor.sigmoid is before
+    lines = [sorted(zip(found["classes"].tolist(), found["boxes"].tolist(), strict=True)) for found in (unchanged, accepted)]
+    assert lines[0] == lines[1] and len(lines[0]) < 300
+    difference = np.abs(np.sort(unchanged["scores"]) - np.sort(accepted["scores"])).max()
+    assert 0 < difference < 2.5e-7
