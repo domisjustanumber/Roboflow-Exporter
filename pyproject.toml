@@ -32,7 +32,7 @@ skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev
 # No suite: skellytracker is the host, and it runs the conformance suites.
 [tool.skellyspecs]
 repository = "https://github.com/domisjustanumber/skellyspecs"
-commit = "bdeca83ba49ca60360f7b71a7421fc56371b84c1"
+commit = "4c5be5b5967df3b34015f0985408cbd1f5c5f496"
 suite = []
 
 [[tool.skellyspecs.format]]
