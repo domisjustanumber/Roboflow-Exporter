@@ -26,13 +26,13 @@ dev = [
 [tool.uv.sources]
 freemocap-plugin-kit = { path = "export_env/freemocap_plugin_kit-0.1.0.dev3-py3-none-any.whl" }
 # A full commit SHA of the branch dom/more-models. Move it to the 2.0.0 pre-release when it exists.
-skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "db6483ca9ebd72d813825f3182eaae4074007410" }
+skellytracker = { git = "https://github.com/domisjustanumber/skellytracker", rev = "d5574634db2e137dcf02de7801c00698800db1ed" }
 
 # The declared format versions (implementer-guide.md of skellyspecs). tests/test_skellyspecs.py checks them.
 # No suite: skellytracker is the host, and it runs the conformance suites.
 [tool.skellyspecs]
 repository = "https://github.com/domisjustanumber/skellyspecs"
-commit = "667fd9316195bd0f0397a23bcb8ba14d84b73b89"
+commit = "bdeca83ba49ca60360f7b71a7421fc56371b84c1"
 suite = []
 
 [[tool.skellyspecs.format]]
