@@ -1,6 +1,6 @@
 # 7Q19 — The training data of RF-DETR that upstream does not confirm
 
-**Status:** absorbed into [AGENTS.md](../../AGENTS.md#4-project-rules), 2027-01-01 (accepted on 2027-01-01: user).
+**Status:** superseded by [HT2R](HT2R-the-sidecar-says-which-training-data-is-not-confirmed.md), 2027-01-01 (branch dom/parity-original). Was: absorbed into [AGENTS.md](../../AGENTS.md#4-project-rules), 2027-01-01 (accepted on 2027-01-01: user).
 
 ## Decision
 

@@ -4,7 +4,7 @@ pipeline_id: rfdetr-rtmw-wholebody
 name: RF-DETR+RTMW
 source:
   name: roboflow-exporter
-  version: 0.2.2-alpha.2
+  version: 0.2.2-alpha.3
 description: 'RF-DETR object detector, then RTMW whole-body keypoints (133 points) for one person.
 
 
@@ -37,7 +37,7 @@ nodes:
     run_if: trigger.redetect
   params:
     key: rfdetr@roboflow-exporter
-    sidecar_sha256: "7adbbf9815d314ad53da34e32c4bc42afcbc7eb7bd704f4a06155728b07daffb"
+    sidecar_sha256: "877f0c15366049a1c14ee22c12205870e538317d7d20866f4c95313fe6c846c9"
     size: medium
     object_decode:
       keep_classes:

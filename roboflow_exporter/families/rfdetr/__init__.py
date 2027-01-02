@@ -90,6 +90,10 @@ def graph_facts(queries: int, logits: int, top_k: int) -> dict[str, Any]:
     }
 
 
+_CHECKED = (
+    " Checked on 2027-01-01: the checkpoint of each size, the start checkpoints of nano, small and medium (no source names the one of"
+    " large), the code, the training configs, the README, the docs, the model cards, the release notes, the GitHub issues and the paper."
+)
 SIDECAR = {
     "display_name": "RF-DETR",
     "role": ["object_detector"],
@@ -99,10 +103,18 @@ SIDECAR = {
             {
                 "name": "COCO 2017 (train2017)", "url": "https://cocodataset.org/", "use": "training",
                 "license": {"id": "CC-BY-4.0 AND LicenseRef-COCO-Images", "url": "https://cocodataset.org/#termsofuse"},
+                "unconfirmed_reason": "Roboflow names COCO for all sizes, in its docs and its model cards. The settings in the checkpoints"
+                " of nano, small and medium also name it. Not confirmed: COCO for large, because its checkpoint has no settings, and the"
+                " year 2017 and the split train2017 for nano, small, medium and large." + _CHECKED,
             },
             {
                 "name": "Objects365", "url": "https://www.objects365.org/", "use": "pretraining",
                 "license": {"id": "CC-BY-4.0 AND LicenseRef-Objects365-Images", "url": "https://www.objects365.org/download.html"},
+                "unconfirmed_reason": "The RF-DETR paper (arXiv 2511.09554v2) names Objects365 for the model family. Not confirmed for nano,"
+                " small, medium and large: no source names it for a released file of these sizes. A member of Roboflow calls it an inference from the"
+                " paper for nano (roboflow/rf-detr issue 1772). It is also not clear if the model SAM2 made labels for this training. One"
+                " sentence of the paper names only the segmentation models, and one names the segmentation and detection heads."
+                " SAM2 learned from SA-1B (only for research), SA-V and a dataset that is not public." + _CHECKED,
             },
             {
                 "name": "LVD-142M (DINOv2 backbone)", "use": "pretraining",
@@ -111,6 +123,10 @@ SIDECAR = {
                     "unknown_reason": "The DINOv2 model card (MODEL_CARD.md of facebookresearch/dinov2) names the dataset"
                     " and gives no license for it. Checked on 2026-12-21.",
                 },
+                "unconfirmed_reason": "The RF-DETR paper says that the backbone of each size started from DINOv2-S, and the model card of"
+                " DINOv2 names LVD-142M. Not confirmed for nano, small, medium and large: no source names the DINOv2 file that the training"
+                " started from, and the public DINOv2-S file does not name its training data. Also checked: the code, the configs and the paper"
+                " of DINOv2." + _CHECKED,
             },
         ],
     },

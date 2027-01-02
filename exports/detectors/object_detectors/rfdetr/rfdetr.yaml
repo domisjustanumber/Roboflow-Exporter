@@ -2,7 +2,7 @@
 schema_version: "2.0.0-alpha.2"
 source:
   name: roboflow-exporter
-  version: 0.2.1-alpha.2
+  version: 0.2.1-alpha.3
 model_id: rfdetr
 display_name: RF-DETR
 role:
@@ -18,18 +18,36 @@ license:
     license:
       id: CC-BY-4.0 AND LicenseRef-COCO-Images
       url: https://cocodataset.org/#termsofuse
+    unconfirmed_reason: 'Roboflow names COCO for all sizes, in its docs and its model cards. The settings in the checkpoints
+      of nano, small and medium also name it. Not confirmed: COCO for large, because its checkpoint has no settings, and the
+      year 2017 and the split train2017 for nano, small, medium and large. Checked on 2027-01-01: the checkpoint of each size,
+      the start checkpoints of nano, small and medium (no source names the one of large), the code, the training configs,
+      the README, the docs, the model cards, the release notes, the GitHub issues and the paper.'
   - name: Objects365
     url: https://www.objects365.org/
     use: pretraining
     license:
       id: CC-BY-4.0 AND LicenseRef-Objects365-Images
       url: https://www.objects365.org/download.html
+    unconfirmed_reason: 'The RF-DETR paper (arXiv 2511.09554v2) names Objects365 for the model family. Not confirmed for nano,
+      small, medium and large: no source names it for a released file of these sizes. A member of Roboflow calls it an inference
+      from the paper for nano (roboflow/rf-detr issue 1772). It is also not clear if the model SAM2 made labels for this training.
+      One sentence of the paper names only the segmentation models, and one names the segmentation and detection heads. SAM2
+      learned from SA-1B (only for research), SA-V and a dataset that is not public. Checked on 2027-01-01: the checkpoint
+      of each size, the start checkpoints of nano, small and medium (no source names the one of large), the code, the training
+      configs, the README, the docs, the model cards, the release notes, the GitHub issues and the paper.'
   - name: LVD-142M (DINOv2 backbone)
     use: pretraining
     license:
       id: unknown
       unknown_reason: The DINOv2 model card (MODEL_CARD.md of facebookresearch/dinov2) names the dataset and gives no license
         for it. Checked on 2026-12-21.
+    unconfirmed_reason: 'The RF-DETR paper says that the backbone of each size started from DINOv2-S, and the model card of
+      DINOv2 names LVD-142M. Not confirmed for nano, small, medium and large: no source names the DINOv2 file that the training
+      started from, and the public DINOv2-S file does not name its training data. Also checked: the code, the configs and
+      the paper of DINOv2. Checked on 2027-01-01: the checkpoint of each size, the start checkpoints of nano, small and medium
+      (no source names the one of large), the code, the training configs, the README, the docs, the model cards, the release
+      notes, the GitHub issues and the paper.'
 input:
   name: input
   dtype:
